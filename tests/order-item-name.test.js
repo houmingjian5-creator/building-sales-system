@@ -34,4 +34,26 @@ assert(!buildText("o1").includes("旧规格"), "空规格也是有效的订单�
 assert(app.includes('id="editOrderItemName${index}"') && app.includes('id="editOrderItemSpec${index}"'), "编辑订单应能逐项修改商品名称和规格");
 assert(app.includes('function updateEditOrderLineText('), "编辑时应同步更新订单商品快照");
 
+const itemsSource = app.slice(app.indexOf("function editOrderItemsHtml("), app.indexOf("function editProductPickerSlotHtml("));
+const renderItems = new Function("state", "svgIcon", "html", "orderItemDetails", "money", "isPositiveInteger", "actionButton", `${itemsSource}\nreturn editOrderItemsHtml;`)(
+  { editOrderExpandedIndex: -1 },
+  () => "",
+  (value) => String(value),
+  (item) => ({ label: item.name }),
+  (value) => `¥${value}`,
+  (value) => Number.isInteger(Number(value)) && Number(value) > 0,
+  () => '<button type="button">删除</button>'
+);
+const compactItems = renderItems({ items: [
+  { name: "第一项", spec: "较长的规格说明", unit: "袋", quantity: 2, price: 18 },
+  { name: "第二项", spec: "15L", unit: "桶", quantity: 1, price: 50 }
+] });
+assert(compactItems.includes('class="edit-order-columns"') && compactItems.includes("<span>规格</span><span>单位</span>"), "桌面订单编辑应显示独立且紧凑的列标题");
+assert.strictEqual((compactItems.match(/data-edit-order-line data-edit-order-index=/g) || []).length, 2, "每个商品应占一行");
+assert(compactItems.indexOf('value="第一项"') < compactItems.indexOf('value="第二项"'), "紧凑布局必须保持订单商品原有顺序");
+assert(compactItems.includes('class="edit-order-mobile-summary"'), "手机端应保留原有的商品摘要和展开入口");
+const css = fs.readFileSync(path.join(__dirname, "..", "public", "styles.css"), "utf8");
+assert(css.includes("minmax(260px, 1fr) 100px 52px 88px 100px 88px 34px"), "桌面规格列应比商品名称列窄");
+assert(css.includes(".edit-order-columns { display: none; }") && css.includes(".edit-order-product { display: none; }"), "手机端应保留折叠编辑布局");
+
 console.log("Order item name snapshot and text export tests passed");

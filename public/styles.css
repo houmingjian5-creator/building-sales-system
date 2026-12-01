@@ -4769,30 +4769,45 @@ body .ios-image-save-backdrop { z-index: 10020; }
 }
 
 .edit-order-items {
-  margin-top: 16px;
+  margin-top: 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 8px 8px 0 0;
   overflow: hidden;
 }
 
 .edit-order-items-head,
+.edit-order-columns,
 .edit-order-line {
   display: grid;
   align-items: center;
-  gap: 12px;
-  padding: 13px 14px;
 }
 
 .edit-order-items-head {
   grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 11px 14px;
   background: #f7f9fc;
   border-bottom: 1px solid var(--line);
   font-size: 15px;
 }
 
+.edit-order-columns,
 .edit-order-line {
-  grid-template-columns: 34px minmax(260px, 1fr) 88px 98px 100px 34px;
-  gap: 10px;
+  grid-template-columns: 30px minmax(260px, 1fr) 100px 52px 88px 100px 88px 34px;
+  gap: 8px;
+  padding-inline: 12px;
+}
+
+.edit-order-columns {
+  min-height: 34px;
+  background: #f4f7fc;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.edit-order-line {
+  min-height: 58px;
+  padding-block: 7px;
   border-bottom: 1px solid var(--line);
   transform-origin: center;
   transition: opacity .15s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease;
@@ -4800,16 +4815,26 @@ body .ios-image-save-backdrop { z-index: 10020; }
 
 .edit-order-line:last-child { border-bottom: 0; }
 .edit-order-mobile-summary { display: none; }
-.edit-order-product { min-width: 0; display: grid; gap: 4px; }
+.edit-order-product { display: contents; }
 .edit-order-product label { min-width: 0; }
 .edit-order-product .input { font-weight: 600; }
+.edit-order-unit { color: var(--text); font-size: 13px; }
 .edit-order-product span,
 .edit-order-line label span,
 .edit-product-result span { color: var(--muted); font-size: 13px; }
 .edit-order-line label { display: grid; gap: 4px; }
-.edit-order-line .input { width: 100%; height: 38px; padding-inline: 10px; font-size: 15px; }
+.edit-order-line .input { width: 100%; height: 36px; padding-inline: 9px; font-size: 14px; }
 .edit-order-line .icon-btn { width: 32px; height: 32px; }
-.edit-order-subtotal { font-size: 15px; font-weight: 800; text-align: right; white-space: nowrap; }
+.edit-order-subtotal { font-size: 14px; font-weight: 800; text-align: right; white-space: nowrap; }
+
+@media (min-width: 721px) {
+  .edit-order-line label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .edit-order-columns,
+  .edit-order-line { grid-template-columns: 26px minmax(160px, 1fr) 76px 38px 66px 78px 70px 30px; gap: 6px; padding-inline: 8px; }
+}
 
 .quantity-input-invalid {
   border-color: #e5484d !important;
@@ -4931,7 +4956,11 @@ body .ios-image-save-backdrop { z-index: 10020; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 12px;
+  min-height: 48px;
+  margin-top: -1px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
 }
 
 .edit-order-actions strong {
@@ -5015,6 +5044,8 @@ body .ios-image-save-backdrop { z-index: 10020; }
     padding: 7px 8px;
   }
 
+  .edit-order-columns { display: none; }
+  .edit-order-items { border-radius: 8px 8px 0 0; }
   .edit-order-product { display: none; }
   .edit-order-drag-handle { grid-column: 1; grid-row: 1; width: 34px; min-width: 34px; height: 54px; align-self: center; }
   .edit-order-mobile-summary { display: grid; grid-column: 2 / -1; grid-row: 1; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 7px; align-items: center; width: 100%; min-height: 54px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; }
@@ -5030,7 +5061,8 @@ body .ios-image-save-backdrop { z-index: 10020; }
   .edit-order-subtotal,
   .edit-order-line .icon-btn { display: none; }
   .edit-order-line.is-expanded label { display: grid; gap: 3px; }
-  .edit-order-line.is-expanded .edit-order-product { display: grid; grid-column: 2 / -1; grid-row: 2; }
+  .edit-order-line.is-expanded .edit-order-product { display: grid; grid-column: 2 / -1; grid-row: 2; gap: 4px; }
+  .edit-order-line.is-expanded .edit-order-unit::before { content: "单位："; }
   .edit-order-line.is-expanded .edit-order-quantity-field { grid-column: 2 / 3; grid-row: 3; }
   .edit-order-line.is-expanded .edit-order-price-field { grid-column: 3 / -1; grid-row: 3; }
   .edit-order-line.is-expanded .edit-order-subtotal { display: block; grid-column: 2 / 4; grid-row: 4; align-self: center; text-align: left; }
