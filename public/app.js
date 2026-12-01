@@ -454,7 +454,7 @@ function orderAddressForDisplay(order, customer = {}) {
 function orderItemDetails(item = {}) {
   const product = byId(products, item.productId) || {};
   const name = item.name || product.name || "";
-  const spec = item.spec !== undefined && item.spec !== "" ? item.spec : product.spec || "";
+  const spec = item.spec !== undefined ? item.spec : product.spec || "";
   return { name, spec, label: spec ? `${name}（${spec}）` : name, unit: item.unit || product.unit || "" };
 }
 
@@ -4886,10 +4886,10 @@ function editOrderItemsHtml(draft) {
     return `
         <div class="edit-order-line${expanded ? " is-expanded" : ""}" data-edit-order-line data-edit-order-index="${index}">
           <button type="button" class="edit-order-drag-handle" title="按住拖动调整顺序" aria-label="拖动商品调整顺序" onpointerdown="startEditOrderDrag(event)" onkeydown="handleEditOrderDragKey(event,${index})">${svgIcon("grip")}</button>
-          <div class="edit-order-product"><strong>${html(orderItemDetails(item).label)}</strong><span>单位：${html(item.unit || "-")}</span></div>
+          <div class="edit-order-product"><label><span>商品名称</span><input id="editOrderItemName${index}" class="input" maxlength="200" value="${html(item.name || "")}" oninput="updateEditOrderLineText(${index},'name',this.value)" /></label><label><span>规格</span><input id="editOrderItemSpec${index}" class="input" maxlength="200" value="${html(item.spec || "")}" oninput="updateEditOrderLineText(${index},'spec',this.value)" /></label><span>单位：${html(item.unit || "-")}</span></div>
           <button type="button" class="edit-order-mobile-summary" aria-expanded="${expanded ? "true" : "false"}" onclick="toggleEditOrderLine(${index})"><span><strong>${html(orderItemDetails(item).label)}</strong><small>单位：${html(item.unit || "-")}</small></span><span><em id="editOrderMobileMeta${index}">${Number(item.quantity || 0)} × ${money(item.price)}</em><b id="editOrderMobileSubtotal${index}">${money(subtotal)}</b></span><i aria-hidden="true">⌄</i></button>
           <label class="edit-order-quantity-field${isPositiveInteger(item.quantity) ? "" : " has-error"}"><span>数量</span><input id="editOrderItemQty${index}" class="input${isPositiveInteger(item.quantity) ? "" : " quantity-input-invalid"}" type="number" min="1" step="1" inputmode="numeric" value="${Number(item.quantity || 0)}" oninput="updateEditOrderLine(${index},'quantity',this.value);setQuantityInputValidity(this)" />${isPositiveInteger(item.quantity) ? "" : `<small class="quantity-error-text">历史数量不是整数，请修正</small>`}</label>
-          <label><span>单价</span><input id="editOrderItemPrice${index}" class="input" type="number" step="0.01" value="${Number(item.price || 0)}" oninput="updateEditOrderLine(${index},'price',this.value)" /></label>
+          <label class="edit-order-price-field"><span>单价</span><input id="editOrderItemPrice${index}" class="input" type="number" step="0.01" value="${Number(item.price || 0)}" oninput="updateEditOrderLine(${index},'price',this.value)" /></label>
           <div id="editOrderSubtotal${index}" class="edit-order-subtotal">${money(subtotal)}</div>
           ${actionButton("删除商品", "delete", `removeEditOrderLine(${index})`)}
         </div>`;}).join("") : `<div class="empty">订单中还没有商品</div>`}
@@ -4950,6 +4950,14 @@ function updateEditOrderLine(index, key, value) {var _state$editOrderDraft3;
   if (mobileSubtotal) mobileSubtotal.textContent = money(itemSubtotal);
   const total = document.getElementById("editOrderTotal");
   if (total) total.textContent = money(state.editOrderDraft.items.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.price || 0), 0));
+}
+
+function updateEditOrderLineText(index, key, value) {
+  const item = state.editOrderDraft && state.editOrderDraft.items[index];
+  if (!item || (key !== "name" && key !== "spec")) return;
+  item[key] = value;
+  const summary = document.querySelector(`[data-edit-order-index="${index}"] .edit-order-mobile-summary strong`);
+  if (summary) summary.textContent = orderItemDetails(item).label;
 }
 
 function toggleEditOrderLine(index) {
@@ -5175,12 +5183,20 @@ function finishEditOrderDrag(event) {
 async function saveOrderEdits(id) {var _state$editOrderDraft4, _state$editOrderDraft5, _document$getElementB16, _document$getElementB17, _document$getElementB18, _document$getElementB19;
   const items = (((_state$editOrderDraft4 = state.editOrderDraft) === null || _state$editOrderDraft4 === void 0 ? void 0 : _state$editOrderDraft4.items) || []).map((item, index) => {var _document$getElementB14, _document$getElementB15;return {
       productId: item.productId || "",
-      name: item.name || "",
-      spec: item.spec || "",
+      name: String(document.getElementById(`editOrderItemName${index}`).value).trim(),
+      spec: String((document.getElementById(`editOrderItemSpec${index}`) || {}).value || "").trim(),
       unit: item.unit || "",
       quantity: Number(((_document$getElementB14 = document.getElementById(`editOrderItemQty${index}`)) === null || _document$getElementB14 === void 0 ? void 0 : _document$getElementB14.value) || 0),
       price: Number(((_document$getElementB15 = document.getElementById(`editOrderItemPrice${index}`)) === null || _document$getElementB15 === void 0 ? void 0 : _document$getElementB15.value) || 0)
-    };}).filter((item) => item.name);
+    };});
+  const invalidNameIndex = items.findIndex((item) => !item.name || item.name.length > 200 || item.spec.length > 200);
+  if (invalidNameIndex >= 0) {
+    if (state.editOrderExpandedIndex !== invalidNameIndex && window.matchMedia("(max-width: 720px)").matches) toggleEditOrderLine(invalidNameIndex);
+    const input = document.getElementById(`editOrderItemName${invalidNameIndex}`);
+    if (input) input.focus();
+    alert("商品名称不能为空，名称和规格均不能超过 200 字。");
+    return;
+  }
   const invalidIndex = items.findIndex((item) => !isPositiveInteger(item.quantity));
   if (invalidIndex >= 0) {
     const input = document.getElementById(`editOrderItemQty${invalidIndex}`);

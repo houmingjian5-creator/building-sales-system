@@ -1627,7 +1627,7 @@ function publicOrder(order, db) {
   };
 }
 
-function orderItemsFromPayload(items, products = []) {
+function orderItemsFromPayload(items, products = [], preserveNames = false) {
   if (!Array.isArray(items)) return [];
   return items.map((item) => {
     const product = products.find((p) => p.id === item.productId);
@@ -1636,13 +1636,20 @@ function orderItemsFromPayload(items, products = []) {
     const price = Number(item.price !== undefined ? item.price : product.price || 0);
     return {
       productId: product.id,
-      name: product.name || '',
-      spec: product.spec || '',
+      name: preserveNames ? String(item.name || '').trim() : product.name || '',
+      spec: preserveNames ? String(item.spec || '').trim() : product.spec || '',
       unit: product.unit || '',
       quantity,
       price,
     };
   }).filter((item) => item && item.productId);
+}
+
+function invalidOrderItemNameIndexes(items) {
+  return (Array.isArray(items) ? items : []).reduce((invalid, item, index) => {
+    if (!item || !String(item.name || '').trim() || String(item.name).trim().length > 200 || String(item.spec || '').trim().length > 200) invalid.push(index);
+    return invalid;
+  }, []);
 }
 
 function invalidOrderProductIds(items, products = []) {
@@ -5134,6 +5141,9 @@ async function handleApi(req, res) {
       if (payload.items !== undefined && invalidOrderPriceIndexes(payload.items, order.type === "return" || String(order.no || '').startsWith('TH')).length) {
         return sendError(res, 400, "商品单价必须为有效金额，销售单不得为负数且最多保留两位小数");
       }
+      if (payload.items !== undefined && invalidOrderItemNameIndexes(payload.items).length) {
+        return sendError(res, 400, "商品名称不能为空，名称和规格均不能超过 200 字");
+      }
       if (payload.customerId !== undefined) {
         const nextCustomer = db.customers.find(function (item) {
           return item.id === payload.customerId;
@@ -5153,7 +5163,7 @@ async function handleApi(req, res) {
       if (payload.status !== undefined && ORDER_STATUS_OPTIONS.has(payload.status)) order.status = payload.status;
       if (payload.payStatus !== undefined) order.payStatus = normalizePayStatus(payload.payStatus);
       if (payload.items !== undefined) {
-        order.items = orderItemsFromPayload(payload.items, db.products);
+        order.items = orderItemsFromPayload(payload.items, db.products, true);
         if (order.type === "return" || String(order.no || "").startsWith("TH")) order.items = normalizeReturnItems(order.items);
       }
       if (payload.items !== undefined) {
@@ -5351,6 +5361,8 @@ module.exports.recordAiLearning = recordAiLearning;
 module.exports.invalidOrderQuantityIndexes = invalidOrderQuantityIndexes;
 module.exports.invalidOrderPriceIndexes = invalidOrderPriceIndexes;
 module.exports.invalidOrderProductIds = invalidOrderProductIds;
+module.exports.invalidOrderItemNameIndexes = invalidOrderItemNameIndexes;
+module.exports.orderItemsFromPayload = orderItemsFromPayload;
 module.exports.customerBelongsToSalesperson = customerBelongsToSalesperson;
 module.exports.normalizeCustomerPhone = normalizeCustomerPhone;
 module.exports.customerPhoneExists = customerPhoneExists;
