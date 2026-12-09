@@ -6,6 +6,7 @@
 .lead-card { min-width:0; padding:16px; border:1px solid #dbe2ea; border-radius:12px; background:#fff; overflow-wrap:anywhere; }
 .lead-card h3 { margin:0 0 8px; }
 .lead-card p { margin:8px 0; }
+.lead-my-wechat-badge { float:right; margin:0 0 6px 8px; padding:3px 8px; border-radius:999px; background:#e8f7ef; color:#128253; font-size:12px; font-weight:600; white-space:nowrap; }
 .lead-overlay { position:fixed; inset:0; z-index:1000; background:rgba(20,30,45,.45); display:flex; justify-content:flex-end; }
 .lead-drawer { background:white; width:min(620px,100%); height:100%; overflow-y:auto; padding:22px; box-sizing:border-box; overflow-wrap:anywhere; }
 .lead-drawer input,.lead-drawer select,.lead-drawer textarea { width:100%; min-width:0; box-sizing:border-box; margin:5px 0 12px; }

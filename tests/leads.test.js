@@ -60,6 +60,8 @@ async function run() {
   assert(ui.includes('id="lead-filter-followedBy"') && ui.includes("全部曾跟进人"), "lead lists must filter by any historical follow-up actor");
   assert(!ui.includes('id="lead-filter-due"') && !ui.includes("全部跟进时间"), "the scheduled-time filter must be replaced by historical follow-up actor");
   assert(ui.includes('id="lead-filter-wechatStatus"') && ui.includes("全部微信状态"), "private sea must provide a WeChat status filter");
+  assert(ui.includes('id="lead-filter-myWechat"') && ui.includes("我未标记已通过"), "public sea must provide a personal WeChat approval filter");
+  assert(ui.includes('r.myWechatApproved') && ui.includes('lead-my-wechat-badge'), "the public badge must use the authenticated salesperson's approval rather than shared WeChat status");
   assert(ui.includes("leadWechatStatusSave") && ui.includes("同意但未通过") && ui.includes("已通过"), "private sea rows must update the four WeChat statuses directly");
   assert(ui.includes("销售资源情况") && ui.includes("实时跟进动态") && ui.includes("跟进促成订单") && ui.includes("当前活跃销售"), "outbound statistics must display the approved live-dashboard layout");
   assert(ui.includes("leadStatsPeriod") && ui.includes("leadStatsOwner") && ui.includes("scheduleLeadStatsRefresh"), "outbound statistics need date, salesperson and live refresh controls");
@@ -89,7 +91,7 @@ async function run() {
   assert(!ui.includes("leadConvert("), "lead details must not convert formal customers");
   assert(customerUi.includes("该号码已在您的私海") && customerUi.includes("该号码在公海") && customerUi.includes("该号码已在其他销售私海"));
   const indexUi = require("fs").readFileSync(require("path").join(__dirname, "..", "public", "index.html"), "utf8");
-  assert.strictEqual((indexUi.match(/20261111-customer-star-1/g) || []).length, 2, "changed outbound script and stylesheet must use the new cache version");
+  assert.strictEqual((indexUi.match(/20261209-personal-wechat-1/g) || []).length, 2, "changed outbound script and stylesheet must use the new cache version");
   console.log("lead privacy, normalization, import and routing tests passed");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

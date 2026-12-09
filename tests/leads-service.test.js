@@ -9,6 +9,12 @@ const clone = x => JSON.parse(JSON.stringify(x));
 function fixture() {
   let state = { rows: [], requests: [], history: [], audit: [], followups: [], operations: [], blocked: [] }, chain = Promise.resolve();
   let business = { users, customers: [], orders: [] }, failWrite = false, queries = [];
+  function listRows(sql, args) {
+    if (!/(?:WHERE|AND) r\.owner_id IS NULL/.test(sql)) return state.rows.filter(x => x.owner_id === args[0]);
+    return state.rows.filter(x => !x.owner_id && sql.indexOf("1=0") < 0 &&
+      (sql.indexOf("r.id IN (") < 0 || args.indexOf(x.id) >= 0) &&
+      (sql.indexOf("r.id NOT IN (") < 0 || args.indexOf(x.id) < 0));
+  }
   async function query(sql, args) {
     queries.push({ sql, args: clone(args || []) });
     assert.strictEqual((sql.match(/\?/g) || []).length, (args || []).length, "SQL binding count: " + sql);
@@ -19,8 +25,13 @@ function fixture() {
     }
     if (sql.startsWith("SELECT id FROM lead_customer_operations WHERE status='pending'")) return [];
     if (sql.startsWith("SELECT * FROM lead_requests")) return clone(state.requests.filter(x => x.request_key === args[0]));
-    if (sql.startsWith("SELECT COUNT(*) AS n FROM lead_resources r")) return [{ n: state.rows.filter(x => x.owner_id === args[0]).length }];
-    if (sql.startsWith("SELECT r.*,fm.last_followup_at")) return clone(state.rows.filter(x => x.owner_id === args[0]));
+    if (sql.startsWith("SELECT id,lead_id,request_id,created_at FROM lead_audit")) return state.audit.filter(x => x[2] === args[0] && x[3] === "update_wechat_status").map(x => ({ id: x[0], request_id: x[1], lead_id: x[4] }));
+    if (sql.startsWith("SELECT request_key,result_json FROM lead_requests")) return clone(state.requests.filter(x => args.indexOf(x.request_key) >= 0));
+    if (sql.startsWith("SELECT COUNT(*) AS n FROM lead_resources r")) return [{ n: listRows(sql, args).length }];
+    if (sql.startsWith("SELECT r.*,fm.last_followup_at")) {
+      const offset = Number((sql.match(/OFFSET (\d+)/) || [0, 0])[1]);
+      return clone(listRows(sql, args).slice(offset, offset + 20));
+    }
     if (sql.startsWith("SELECT COUNT(*) AS n FROM lead_resources")) return [{ n: state.rows.filter(x => x.owner_id === args[0] && x.id !== args[1]).length }];
     if (sql.startsWith("SELECT owner_id,COUNT(*) total")) {
       const owners = args.length ? [args[0]] : Array.from(new Set(state.rows.map(x => x.owner_id)));
@@ -99,6 +110,30 @@ function fixture() {
     add: function (id, owner, number) { state.rows.push({ id, owner_id: owner || null, phone_key: secrets.hash(number || "13800000001"), phone_cipher: secrets.encrypt(number || "13800000001"), phone_mask: "138****0001", name: id, tags: "", consent_status: "unknown", created_at: "2026-08-01T00:00:00.000Z", version: 1, customer_id: null }); } };
 }
 async function run() {
+  const wechatFixture = fixture();
+  wechatFixture.add("wechat-shared", "a");
+  wechatFixture.add("global-only", null, "13800000077");
+  wechatFixture.state().rows[1].consent_status = "approved";
+  const wf = wechatFixture.service;
+  await wf.updateWechatStatus(users[0], "wechat-approve-a-0001", "wechat-shared", { version: 1, wechatStatus: "approved" });
+  await wf.move(users[0], "wechat-return-a-00001", { action: "return", ids: ["wechat-shared"] });
+  const pub = (actor, filter, extra) => wf.list(actor, new URLSearchParams(Object.assign({ scope: "public", myWechat: filter || "" }, extra)));
+  assert.strictEqual((await pub(users[0])).items.find(x => x.id === "wechat-shared").myWechatApproved, true);
+  assert.strictEqual((await pub(users[1])).items.find(x => x.id === "wechat-shared").myWechatApproved, false, "another salesperson's approval must never leak into mine");
+  assert.strictEqual((await pub(users[0])).items.find(x => x.id === "global-only").myWechatApproved, false, "shared status without an attributable record must not become a personal approval");
+  assert.strictEqual((await pub(users[1], "approved", { actorId: "a" })).total, 0, "client-supplied actor cannot override the logged-in actor");
+  await wf.move(users[1], "wechat-claim-b-000001", { action: "claim", ids: ["wechat-shared"] });
+  await wf.updateWechatStatus(users[1], "wechat-pending-b-0001", "wechat-shared", { version: 4, wechatStatus: "agreed_pending" });
+  await wf.move(users[1], "wechat-return-b-00001", { action: "return", ids: ["wechat-shared"] });
+  assert.strictEqual((await pub(users[0], "approved")).total, 1, "return, claim and another salesperson's edits preserve my historical approval");
+  assert.strictEqual((await pub(users[1], "approved")).total, 0, "pending is not an approved friendship");
+  assert.strictEqual((await pub(users[0], "not_approved")).total, 1);
+  assert.strictEqual((await pub(users[1], "not_approved")).total, 2);
+  await wf.move(users[0], "wechat-reclaim-a-0001", { action: "claim", ids: ["wechat-shared"] });
+  await wf.updateWechatStatus(users[0], "wechat-correct-a-0001", "wechat-shared", { version: 7, wechatStatus: "unknown" });
+  await wf.move(users[0], "wechat-return-a-00002", { action: "return", ids: ["wechat-shared"] });
+  assert.strictEqual((await pub(users[0], "approved")).total, 0, "my later correction supersedes my earlier approval even within the same second");
+  await assert.rejects(pub(users[0], "invalid"), /有效的我的加微情况/);
   const listFixture = fixture();
   listFixture.add("linked", "a", "13800000011");
   listFixture.add("unlinked", "a", "13800000012");

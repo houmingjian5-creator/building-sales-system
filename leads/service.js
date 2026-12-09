@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const D = require("./domain");
 const Tasks = require("./tasks");
 const Stats = require("./stats");
+const personalWechatStatuses = require("./wechat");
 const id = () => crypto.randomBytes(16).toString("hex");
 const SORTS = {
   sea_desc: "sea_entered_at DESC,r.created_at DESC,r.id DESC",
@@ -88,6 +89,16 @@ module.exports = function service(db, secrets, legacy) {
     const scope = params.get("scope") || "public";
     const owner = params.get("owner");
     const where = [], args = [];
+    const myWechat = scope === "public" ? await personalWechatStatuses(db, secrets, user.id) : new Map();
+    const myWechatFilter = params.get("myWechat");
+    if (scope === "public" && myWechatFilter) {
+      if (["approved", "not_approved"].indexOf(myWechatFilter) < 0) D.fail(400, "请选择有效的我的加微情况");
+      const approvedIds = Array.from(myWechat).filter(entry => entry[1] === "approved").map(entry => entry[0]);
+      if (approvedIds.length) {
+        where.push("r.id " + (myWechatFilter === "approved" ? "IN" : "NOT IN") + " (" + approvedIds.map(() => "?").join(",") + ")");
+        args.push.apply(args, approvedIds);
+      } else if (myWechatFilter === "approved") where.push("1=0");
+    }
     if (owner && !D.admin(user)) D.fail(403, "只有管理员可以按负责人筛选");
     if (scope === "public") {
       where.push("r.owner_id IS NULL");
@@ -117,6 +128,7 @@ module.exports = function service(db, secrets, legacy) {
     const count = await q("SELECT COUNT(*) AS n FROM lead_resources r" + sql, args);
     const rows = await q("SELECT r.*,fm.last_followup_at,COALESCE(fm.followup_count,0) AS followup_count,(SELECT f.content FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_content,COALESCE((SELECT MAX(h.created_at) FROM lead_assignment_history h WHERE h.lead_id=r.id AND ((r.owner_id IS NULL AND h.to_owner IS NULL) OR h.to_owner=r.owner_id)),r.created_at) AS sea_entered_at FROM lead_resources r LEFT JOIN (SELECT lead_id,MAX(created_at) AS last_followup_at,COUNT(*) AS followup_count FROM lead_followups GROUP BY lead_id) fm ON fm.lead_id=r.id" + sql + " ORDER BY " + SORTS[sort] + " LIMIT " + size + " OFFSET " + ((page - 1) * size), args);
     const items = rows.map(r => D.publicLead(r, user, secrets));
+    if (scope === "public") items.forEach(item => { item.myWechatApproved = myWechat.get(item.id) === "approved"; });
     if (scope === "mine" && rows.some(r => r.customer_id)) {
       const data = legacy.readDb();
       const customers = {};
