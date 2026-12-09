@@ -155,7 +155,7 @@ const testOrder = {
 };
 const renderDocumentWithoutCustomers = new Function(
   "orderForDocument", "byId", "salesUsers", "orderCustomerForDisplay", "getDisplayRows", "html", "svgIcon", "money", "orderAddressForDisplay", "amountToChinese", "effectiveOrderAmount",
-  `${documentModalSource}; return documentModal;`
+  `${app.slice(app.indexOf("function orderSalespersonForDisplay("), app.indexOf("function documentModal("))}\n${documentModalSource}; return documentModal;`
 )(
   (id) => id === testOrder.id ? testOrder : null,
   (list, id) => list.find((item) => item.id === id),

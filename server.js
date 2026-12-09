@@ -45,7 +45,20 @@ function newId() {
 }
 
 function readDb() {
-  return JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  const db = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  // Capture legacy orders before any personnel mutation can change their source.
+  preserveOrderSalesSnapshots(db);
+  return db;
+}
+
+function captureOrderSalesSnapshot(order, users, replace) {
+  const salesperson = (users || []).find((item) => item.id === order.salesUserId) || {};
+  if (replace || !Object.prototype.hasOwnProperty.call(order, "salesName")) order.salesName = String(salesperson.name || "");
+  if (replace || !Object.prototype.hasOwnProperty.call(order, "salesPhone")) order.salesPhone = String(salesperson.phone || "");
+}
+
+function preserveOrderSalesSnapshots(db) {
+  (db.orders || []).forEach((order) => captureOrderSalesSnapshot(order, db.users));
 }
 
 function atomicWriteJson(filePath, data, previousPath) {
@@ -579,7 +592,7 @@ function dashboardPayload(db, user, salesFilters) {
       const customerOrders = monthOrders.filter((order) => order.customerId === customerId);
       const salesNames = Array.from(new Set(customerOrders.map((order) => {
         const salesperson = db.users.find((item) => item.id === order.salesUserId);
-        return salesperson && salesperson.name;
+        return order.salesName !== undefined ? order.salesName : salesperson && salesperson.name;
       }).filter(Boolean)));
       const snapshot = customerOrders[0] || {};
       return {
@@ -1583,7 +1596,7 @@ function publicCostControlOrder(order, db) {
   return Object.assign({}, publicOrder(order), {
     customerName: order.customerName || customer.name || '',
     customerPhone: order.phone || customer.phone || '',
-    salesName: order.salesName || salesperson.name || '',
+    salesName: order.salesName !== undefined ? order.salesName : salesperson.name || '',
     costControl: normalizeCostControl(order.costControl),
     costTotals: costControlTotals(order)
   });
@@ -1607,6 +1620,8 @@ function publicOrder(order, db) {
     customerPhone: order.customerPhone || customer.phone || '',
     customerAddress: order.customerAddress || customer.address || '',
     salesUserId: order.salesUserId || '',
+    salesName: order.salesName,
+    salesPhone: order.salesPhone,
     date: order.date || '',
     status: order.status || '',
     payStatus: normalizePayStatus(order.payStatus),
@@ -2777,7 +2792,7 @@ function assistantCostControlSummary(db, orders, user, args = {}) {
       orderNo: order.no || '',
       date: order.date || '',
       customer: customer.name || order.customerName || '',
-      salesperson: salesperson.name || order.salesName || '',
+      salesperson: order.salesName !== undefined ? order.salesName : salesperson.name || '',
       actualPayment: assistantOrderAmount(order),
       suppliers: control.suppliers.map(function (supplier) {
         return { name: supplier.name, materialCost: supplier.materialCost };
@@ -5060,6 +5075,7 @@ async function handleApi(req, res) {
         items: orderItemsFromPayload(payload.items, db.products),
       };
       if (order.type === "return") order.items = normalizeReturnItems(order.items);
+      captureOrderSalesSnapshot(order, db.users);
       order.amount = orderAmount(order.items);
       db.orders.unshift(order);
       const orderProductIds = new Set(order.items.map((item) => String(item.productId || '')).filter(Boolean));
@@ -5155,7 +5171,10 @@ async function handleApi(req, res) {
           order.customerAddress = nextCustomer.address || "";
         }
       }
-      if (payload.salesUserId !== undefined && user.role !== "销售人员") order.salesUserId = payload.salesUserId;
+      if (payload.salesUserId !== undefined && user.role !== "销售人员" && payload.salesUserId !== order.salesUserId) {
+        order.salesUserId = payload.salesUserId;
+        captureOrderSalesSnapshot(order, db.users, true);
+      }
       if (payload.date !== undefined) order.date = payload.date;
       if (payload.phone !== undefined) order.phone = payload.phone;
       if (payload.address !== undefined) order.address = payload.address;
@@ -5405,6 +5424,8 @@ module.exports.productImageFiles = productImageFiles;
 module.exports.canViewProductCost = canViewProductCost;
 module.exports.canExportProductWorkbook = canExportProductWorkbook;
 module.exports.publicOrder = publicOrder;
+module.exports.captureOrderSalesSnapshot = captureOrderSalesSnapshot;
+module.exports.preserveOrderSalesSnapshots = preserveOrderSalesSnapshots;
 module.exports.publicOrderItem = publicOrderItem;
 module.exports.orderActualPaidAmount = orderActualPaidAmount;
 module.exports.orderActualReturnAmount = orderActualReturnAmount;

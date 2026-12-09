@@ -1,0 +1,31 @@
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const server = require("../server");
+
+const user = { id: "s1", name: "李紫欣", phone: "13800000001" };
+const old = { id: "o1", salesUserId: user.id, items: [] };
+const db = { users: [user], orders: [old] };
+server.preserveOrderSalesSnapshots(db);
+user.name = "新销售";
+user.phone = "13800000002";
+server.preserveOrderSalesSnapshots(db);
+assert.strictEqual(old.salesName, "李紫欣");
+assert.strictEqual(old.salesPhone, "13800000001");
+const next = { id: "o2", salesUserId: user.id, items: [] };
+server.captureOrderSalesSnapshot(next, db.users);
+assert.strictEqual(next.salesName, "新销售");
+assert.strictEqual(next.salesPhone, "13800000002");
+assert.strictEqual(server.publicOrder(old, db).salesName, "李紫欣");
+assert.strictEqual(server.publicOrder(old, db).salesPhone, "13800000001");
+const blankPhone = { salesUserId: user.id, salesName: "原销售", salesPhone: "" };
+server.captureOrderSalesSnapshot(blankPhone, db.users);
+assert.strictEqual(blankPhone.salesPhone, "", "空电话快照也不能回退成新员工电话");
+
+const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
+const helper = app.slice(app.indexOf("function orderSalespersonForDisplay("), app.indexOf("function documentModal("));
+const display = new Function("salesUsers", "byId", `${helper}\nreturn orderSalespersonForDisplay;`)(db.users, (list, id) => list.find((item) => item.id === id));
+assert.deepStrictEqual(display(old), { name: "李紫欣", phone: "13800000001" });
+assert.deepStrictEqual(display(next), { name: "新销售", phone: "13800000002" });
+assert.strictEqual(display(blankPhone).phone, "");
+console.log("Order salesperson name and phone snapshot tests passed");

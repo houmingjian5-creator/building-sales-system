@@ -2557,7 +2557,7 @@ function deliveryModal(id) {
   const order = byId(orders, id);
   if (!order) return "";
   const customer = byId(customers, order.customerId) || {};
-  const sales = byId(salesUsers, order.salesUserId) || {};
+  const sales = orderSalespersonForDisplay(order);
   const rows = getDisplayRows(order);
   return `
     <div class="modal-backdrop">
@@ -2588,6 +2588,14 @@ function orderForDocument(id) {
   return byId(orders, id) || costOrderById(id);
 }
 
+function orderSalespersonForDisplay(order) {
+  const current = byId(salesUsers, order.salesUserId) || {};
+  return {
+    name: order.salesName !== undefined ? order.salesName : current.name || "",
+    phone: order.salesPhone !== undefined ? order.salesPhone : current.phone || ""
+  };
+}
+
 function documentModal(id) {
   const order = orderForDocument(id);
   if (!order) {
@@ -2599,7 +2607,7 @@ function documentModal(id) {
     </div>`;
   }
   const c = orderCustomerForDisplay(order);
-  const s = byId(salesUsers, order.salesUserId);
+  const s = orderSalespersonForDisplay(order);
   const title = order.no.startsWith("TH") || order.status === "已退货" ? "退货单" : "销售订单";
   const rows = getDisplayRows(order);
   const mobileRows = rows.filter((row) => !row.empty);
@@ -2959,7 +2967,7 @@ function downloadBlob(filename, mimeType, content) {
 
 function downloadOrderHtml(orderId) {
   const { order, customer, title, rows } = getOrderDoc(orderId);
-  const sales = byId(salesUsers, order.salesUserId);
+  const sales = orderSalespersonForDisplay(order);
   const totalAmount = effectiveOrderAmount(order);
   const displayRows = getDisplayRows(order);
   const rowsHtml = displayRows.map((row) => row.empty ? `
@@ -3031,7 +3039,7 @@ function downloadOrderImage(orderId, deliveryOnly = false) {
   const documentData = getOrderDoc(orderId);
   const { order, customer } = documentData;
   const title = deliveryOnly ? "送货单" : documentData.title;
-  const sales = byId(salesUsers, order.salesUserId);
+  const sales = orderSalespersonForDisplay(order);
   const totalAmount = effectiveOrderAmount(order);
   const rows = getOrderRows(order);
   const rowCount = Math.max(rows.length, 8);
@@ -3889,7 +3897,7 @@ function dashboardCustomerDetailHtml(type, monthCustomerIds, monthNewCustomerIds
   const rows = Array.from(ids).map((customerId) => {
     const customer = byId(customers, customerId) || {};
     const customerOrders = monthOrders.filter((order) => order.customerId === customerId);
-    const salesNames = Array.from(new Set(customerOrders.map((order) => {var _byId2;return (_byId2 = byId(salesUsers, order.salesUserId)) === null || _byId2 === void 0 ? void 0 : _byId2.name;}).filter(Boolean)));
+    const salesNames = Array.from(new Set(customerOrders.map((order) => {return orderSalespersonForDisplay(order).name;}).filter(Boolean)));
     const amount = customerOrders.reduce((sum, order) => sum + effectiveOrderAmount(order), 0);
     const firstOrderAt = firstValidCustomerOrderDate(customerId, allValidSalesOrders);
     return { customer, customerOrders, salesNames, amount, firstOrderAt };
@@ -6375,7 +6383,7 @@ async function deleteOrder(orderId) {
 
 function orderCard(order) {
   const customer = orderCustomerForDisplay(order);
-  const salesperson = byId(salesUsers, order.salesUserId) || {};
+  const salesperson = orderSalespersonForDisplay(order);
   const payStatus = normalizeClientPayStatus(order.payStatus);
   const status = order.status || "待确认";
   const address = orderAddressForDisplay(order, customer) || "-";
@@ -6988,7 +6996,7 @@ function dashboardReceivableDetailHtml() {
   else if (data && !data.loading) {
     const rows = data.items || [];
     content = rows.length ? `<div class="dashboard-receivable-list">${rows.map((order) => {
-      const salesperson = byId(salesUsers, order.salesUserId);
+      const salesperson = orderSalespersonForDisplay(order);
       return `<div class="dashboard-receivable-row"><strong>${html(order.no || "订单")}</strong><span>${html(order.customerName || "未知客户")}</span><span>${html(order.date || "-")}</span><span>${html((salesperson && salesperson.name) || "-")}</span><span>${html(order.status || "-")}</span><b>${money(effectiveOrderAmount(order))}</b></div>`;
     }).join("")}</div>` : '<div class="empty">暂无待回款订单</div>';
     if (data.totalPages > 1) content += `<div class="pagination"><span>共 ${Number(data.total)} 单，第 ${Number(data.page)} / ${Number(data.totalPages)} 页</span><button class="btn small" ${data.page <= 1 ? "disabled" : ""} onclick="loadDashboardReceivables(${Number(data.page) - 1})">上一页</button><button class="btn small" ${data.page >= data.totalPages ? "disabled" : ""} onclick="loadDashboardReceivables(${Number(data.page) + 1})">下一页</button></div>`;
