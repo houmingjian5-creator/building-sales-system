@@ -54,4 +54,13 @@ assert(taskList.includes("lead-list-tasks") && taskList.includes("订单后26天
 const jumpUi = vm.runInContext("renderLeadPageJump('lead-page-jump',2,51,20,'leadPageJump')", context);
 assert(jumpUi.includes('max="3"') && jumpUi.includes("跳转"));
 
+context.isAdmin = () => false;
+const publicCard = vm.runInContext("leadsState.tab='public'; leadsState.selected=['card-1']; renderLeadResourceCard({id:'card-1',name:'王师傅',phone:'138****0001',tags:'工人',region:'旧地区',nextFollowupAt:'2026-12-20T00:00:00Z',lastFollowupByName:'销售甲',lastFollowupAt:'2026-12-10T02:30:00Z',myWechatApproved:true})", context);
+assert(publicCard.includes("标签：工人") && publicCard.includes("上次跟进人：销售甲") && publicCard.includes("上次跟进时间：2026-12-10 10:30"));
+assert(!publicCard.includes("旧地区") && !publicCard.includes("下次跟进："));
+assert(publicCard.includes('for="lead-card-choice-card-1"') && publicCard.includes('id="lead-card-choice-card-1"') && publicCard.includes('<span>王师傅</span>'), "clicking the name must activate the associated native checkbox");
+assert(publicCard.includes('checked') && publicCard.includes('我已加微信'), "card refresh preserves selection and personal WeChat badge");
+const allCard = vm.runInContext("leadsState.tab='all'; renderLeadResourceCard({id:'card-2',name:'未跟进客户',phone:'139****0002'})", context);
+assert(allCard.includes("上次跟进人：暂无") && allCard.includes("上次跟进时间：未跟进"), "all resources use the same card fields with clear empty values");
+
 console.log("lead cross-page selection and 100-item limit tests passed");

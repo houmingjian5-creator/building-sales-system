@@ -70,9 +70,10 @@ function publicLead(row, user, secrets) {
     source: full ? row.source : safeCategory(row.source), region: full ? row.region : safeCategory(row.region), tags: full ? row.tags : safeCategory(row.tags),
     ownerId: row.owner_id, nextFollowupAt: row.next_followup_at,
     createdAt: row.created_at, version: row.version, canContact: full };
+  result.lastFollowupAt = row.last_followup_at || null;
+  result.lastFollowupByName = full ? String(row.last_followup_actor_name || "") : safeCategory(row.last_followup_actor_name || "");
   if (full) {
     result.customerId = row.customer_id; result.contact = row.contact; result.address = row.address; result.wechatStatus = publicWechatStatus(row.consent_status);
-    result.lastFollowupAt = row.last_followup_at || null;
     result.lastFollowupContent = String(row.last_followup_content || "");
     result.followupCount = Number(row.followup_count || 0);
     result.seaEnteredAt = row.sea_entered_at || row.created_at || null;

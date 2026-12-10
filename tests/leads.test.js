@@ -38,6 +38,10 @@ async function run() {
   assert.strictEqual(enriched.followupCount, 3);
   assert.strictEqual(enriched.seaEnteredAt, "2026-09-14T00:00:00Z");
   assert.strictEqual(enriched.wechatStatus, "approved");
+  const publicFollowup = D.publicLead(Object.assign({}, row, { last_followup_at: "2026-12-10T02:30:00Z", last_followup_actor_name: "销售甲", last_followup_content: "私人沟通内容" }), a, secrets);
+  assert.strictEqual(publicFollowup.lastFollowupAt, "2026-12-10T02:30:00Z");
+  assert.strictEqual(publicFollowup.lastFollowupByName, "销售甲");
+  assert.strictEqual(publicFollowup.lastFollowupContent, undefined, "public cards expose follow-up person/time without private communication content");
   assert.strictEqual(Object.prototype.hasOwnProperty.call(enriched, "intent"), false, "lead API must no longer expose intent");
   assert.deepStrictEqual(worker.csv('姓名,电话\r\n"甲,乙",13800000001\r\n"带""引号",13800000002'), [["姓名", "电话"], ["甲,乙", "13800000001"], ['带"引号', "13800000002"]]);
   assert.throws(() => worker.csv('a\n"unfinished'));
@@ -91,7 +95,7 @@ async function run() {
   assert(!ui.includes("leadConvert("), "lead details must not convert formal customers");
   assert(customerUi.includes("该号码已在您的私海") && customerUi.includes("该号码在公海") && customerUi.includes("该号码已在其他销售私海"));
   const indexUi = require("fs").readFileSync(require("path").join(__dirname, "..", "public", "index.html"), "utf8");
-  assert.strictEqual((indexUi.match(/20261209-personal-wechat-1/g) || []).length, 2, "changed outbound script and stylesheet must use the new cache version");
+  assert.strictEqual((indexUi.match(/20261210-lead-card-followup-1/g) || []).length, 2, "changed outbound script and stylesheet must use the new cache version");
   console.log("lead privacy, normalization, import and routing tests passed");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
