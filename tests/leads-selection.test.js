@@ -11,6 +11,18 @@ const context = vm.createContext({
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "public", "leads.js"), "utf8"), context);
 
+function selectedWechatOption(expression) {
+  const options = vm.runInContext(expression, context);
+  const selected = Array.from(options.matchAll(/<option value="([^"]*)" selected>/g), match => match[1]);
+  assert.strictEqual(selected.length, 1, "exactly one WeChat option must be selected");
+  return selected[0];
+}
+assert.strictEqual(selectedWechatOption("leadWechatOptions(undefined,true)"), "", "an untouched search must include all WeChat statuses");
+assert.strictEqual(selectedWechatOption("leadWechatOptions('',true)"), "", "searching again must not silently switch all statuses to unknown");
+assert.strictEqual(selectedWechatOption("leadWechatOptions('unknown',true)"), "unknown", "explicit unknown filter remains available");
+assert.strictEqual(selectedWechatOption("leadWechatOptions('approved',true)"), "approved");
+assert.strictEqual(selectedWechatOption("leadWechatOptions(undefined,false)"), "unknown", "an unset resource editor still displays unknown");
+
 vm.runInContext("leadsState.selected=[]; leadSelect('a',true); leadSelect('b',true); leadSelect('a',false)", context);
 assert.deepStrictEqual(Array.from(vm.runInContext("leadsState.selected", context)), ["b"]);
 

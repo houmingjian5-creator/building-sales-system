@@ -123,7 +123,10 @@ function leadJumpValue(inputId, maximum) {
 function leadPageJump(maximum) { const value = leadJumpValue("lead-page-jump", maximum); if (value !== null) { leadsState.page = value; loadLeads(); } }
 function leadTaskPageJump(tier, maximum) { const value = leadJumpValue("lead-task-page-jump-" + tier, maximum); if (value !== null) { leadsState.taskPages[tier] = value; loadLeads(); } }
 function leadOptions(keys, selected) { return keys.map(k => `<option value="${k}" ${k === selected ? "selected" : ""}>${leadLabels[k]}</option>`).join(""); }
-function leadWechatOptions(selected, includeAll) { return (includeAll ? '<option value="">全部微信状态</option>' : "") + leadWechatStatuses.map(k => `<option value="${k}" ${k === (selected || "unknown") ? "selected" : ""}>${leadWechatLabels[k]}</option>`).join(""); }
+function leadWechatOptions(selected, includeAll) {
+  const value = selected || (includeAll ? "" : "unknown");
+  return (includeAll ? `<option value="" ${value === "" ? "selected" : ""}>全部微信状态</option>` : "") + leadWechatStatuses.map(k => `<option value="${k}" ${k === value ? "selected" : ""}>${leadWechatLabels[k]}</option>`).join("");
+}
 function leadTagOptions(selected, allLabel) { return `<option value="">${allLabel || "未设置"}</option>` + leadTags.map(tag => `<option value="${html(tag)}" ${tag === selected ? "selected" : ""}>${html(tag)}</option>`).join(""); }
 function leadFilterTagOptions(selected) { return `<option value="">全部标签</option><option value="unset" ${selected === "unset" ? "selected" : ""}>未设置</option>` + leadTags.map(tag => `<option value="${html(tag)}" ${tag === selected ? "selected" : ""}>${html(tag)}</option>`).join(""); }
 function leadSortOptions(selected) { return leadSorts.map(item => `<option value="${item[0]}" ${item[0] === (selected || "created_desc") ? "selected" : ""}>${item[1]}</option>`).join(""); }
