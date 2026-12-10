@@ -108,6 +108,12 @@ module.exports = function service(db, secrets, legacy) {
     }
     else { where.push("r.owner_id=?"); args.push(user.id); }
     addSearch(params, where, args);
+    if (scope === "mine" && params.get("followupResults")) {
+      const results = Array.from(new Set(D.text(params.get("followupResults"), 160).split(",")));
+      if (results.some(result => D.RESULTS.indexOf(result) < 0)) D.fail(400, "请选择有效的跟进结果");
+      where.push("(SELECT f.result FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) IN (" + results.map(() => "?").join(",") + ")");
+      args.push.apply(args, results);
+    }
     if (scope === "mine" && params.get("wechatStatus")) {
       const wechatStatus = D.wechatStatus(params.get("wechatStatus"));
       if (wechatStatus === "unknown") {
@@ -126,7 +132,7 @@ module.exports = function service(db, secrets, legacy) {
     ["from", "to"].forEach(key => { if (params.get(key)) { where.push("r.created_at" + (key === "from" ? ">=?" : "<=?")); args.push(D.date(params.get(key))); } });
     const sql = where.length ? " WHERE " + where.join(" AND ") : "";
     const count = await q("SELECT COUNT(*) AS n FROM lead_resources r" + sql, args);
-    const rows = await q("SELECT r.*,fm.last_followup_at,COALESCE(fm.followup_count,0) AS followup_count,(SELECT f.content FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_content,(SELECT f.actor_name FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_actor_name,COALESCE((SELECT MAX(h.created_at) FROM lead_assignment_history h WHERE h.lead_id=r.id AND ((r.owner_id IS NULL AND h.to_owner IS NULL) OR h.to_owner=r.owner_id)),r.created_at) AS sea_entered_at FROM lead_resources r LEFT JOIN (SELECT lead_id,MAX(created_at) AS last_followup_at,COUNT(*) AS followup_count FROM lead_followups GROUP BY lead_id) fm ON fm.lead_id=r.id" + sql + " ORDER BY " + SORTS[sort] + " LIMIT " + size + " OFFSET " + ((page - 1) * size), args);
+    const rows = await q("SELECT r.*,fm.last_followup_at,COALESCE(fm.followup_count,0) AS followup_count,(SELECT f.content FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_content,(SELECT f.result FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_result,(SELECT f.actor_name FROM lead_followups f WHERE f.lead_id=r.id ORDER BY f.created_at DESC,f.id DESC LIMIT 1) AS last_followup_actor_name,COALESCE((SELECT MAX(h.created_at) FROM lead_assignment_history h WHERE h.lead_id=r.id AND ((r.owner_id IS NULL AND h.to_owner IS NULL) OR h.to_owner=r.owner_id)),r.created_at) AS sea_entered_at FROM lead_resources r LEFT JOIN (SELECT lead_id,MAX(created_at) AS last_followup_at,COUNT(*) AS followup_count FROM lead_followups GROUP BY lead_id) fm ON fm.lead_id=r.id" + sql + " ORDER BY " + SORTS[sort] + " LIMIT " + size + " OFFSET " + ((page - 1) * size), args);
     const items = rows.map(r => D.publicLead(r, user, secrets));
     if (scope === "public") items.forEach(item => { item.myWechatApproved = myWechat.get(item.id) === "approved"; });
     if (scope === "mine" && rows.some(r => r.customer_id)) {

@@ -10,10 +10,20 @@ function fixture() {
   let state = { rows: [], requests: [], history: [], audit: [], followups: [], operations: [], blocked: [] }, chain = Promise.resolve();
   let business = { users, customers: [], orders: [] }, failWrite = false, queries = [];
   function listRows(sql, args) {
-    if (!/(?:WHERE|AND) r\.owner_id IS NULL/.test(sql)) return state.rows.filter(x => x.owner_id === args[0]);
+    if (!/(?:WHERE|AND) r\.owner_id IS NULL/.test(sql)) {
+      let rows = state.rows.filter(x => x.owner_id === args[0]);
+      if (sql.indexOf("LIMIT 1) IN (") >= 0) rows = rows.filter(row => {
+        const latest = latestFollowup(row.id);
+        return latest && args.slice(1).indexOf(latest.result) >= 0;
+      });
+      return rows;
+    }
     return state.rows.filter(x => !x.owner_id && sql.indexOf("1=0") < 0 &&
       (sql.indexOf("r.id IN (") < 0 || args.indexOf(x.id) >= 0) &&
       (sql.indexOf("r.id NOT IN (") < 0 || args.indexOf(x.id) < 0));
+  }
+  function latestFollowup(leadId) {
+    return state.followups.filter(f => f.lead_id === leadId).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))[0];
   }
   async function query(sql, args) {
     queries.push({ sql, args: clone(args || []) });
@@ -30,7 +40,10 @@ function fixture() {
     if (sql.startsWith("SELECT COUNT(*) AS n FROM lead_resources r")) return [{ n: listRows(sql, args).length }];
     if (sql.startsWith("SELECT r.*,fm.last_followup_at")) {
       const offset = Number((sql.match(/OFFSET (\d+)/) || [0, 0])[1]);
-      return clone(listRows(sql, args).slice(offset, offset + 20));
+      return clone(listRows(sql, args).slice(offset, offset + 20).map(row => {
+        const last = latestFollowup(row.id);
+        return Object.assign({}, row, last ? { last_followup_result: last.result, last_followup_content: last.content, last_followup_at: last.created_at } : {});
+      }));
     }
     if (sql.startsWith("SELECT COUNT(*) AS n FROM lead_resources")) return [{ n: state.rows.filter(x => x.owner_id === args[0] && x.id !== args[1]).length }];
     if (sql.startsWith("SELECT owner_id,COUNT(*) total")) {
@@ -110,6 +123,23 @@ function fixture() {
     add: function (id, owner, number) { state.rows.push({ id, owner_id: owner || null, phone_key: secrets.hash(number || "13800000001"), phone_cipher: secrets.encrypt(number || "13800000001"), phone_mask: "138****0001", name: id, tags: "", consent_status: "unknown", created_at: "2026-08-01T00:00:00.000Z", version: 1, customer_id: null }); } };
 }
 async function run() {
+  const resultFixture = fixture();
+  for (let i = 0; i < 23; i++) {
+    resultFixture.add("result-" + i, "a");
+    resultFixture.state().followups.push({ id: "f" + i, lead_id: "result-" + i, result: i === 22 ? "invalid" : i % 2 ? "no_answer" : "connected", content: "最新内容" + i, created_at: "2026-12-10 10:00:00" });
+  }
+  resultFixture.add("never-followed", "a");
+  resultFixture.add("other-sales", "b");
+  resultFixture.state().followups.push({ id: "newer", lead_id: "result-0", result: "busy", content: "已变为占线", created_at: "2026-12-10 11:00:00" });
+  const resultList = await resultFixture.service.list(users[0], new URLSearchParams({ scope: "mine", followupResults: "connected,no_answer" }));
+  assert.strictEqual(resultList.total, 21, "multiple latest-result choices use OR and filter before paging");
+  assert.strictEqual(resultList.items.length, 20);
+  assert(!resultList.items.some(row => row.id === "result-0" || row.id === "never-followed" || row.id === "other-sales"), "historical matches, uncontacted leads and other owners must not pass");
+  assert(resultList.items.every(row => ["connected", "no_answer"].indexOf(row.lastFollowupResult) >= 0));
+  const resultPage2 = await resultFixture.service.list(users[0], new URLSearchParams({ scope: "mine", followupResults: "connected,no_answer", page: "2" }));
+  assert.strictEqual(resultPage2.total, 21);
+  assert.strictEqual(resultPage2.items.length, 1);
+  await assert.rejects(resultFixture.service.list(users[0], new URLSearchParams({ scope: "mine", followupResults: "connected,invalid-value" })), /有效的跟进结果/);
   const wechatFixture = fixture();
   wechatFixture.add("wechat-shared", "a");
   wechatFixture.add("global-only", null, "13800000077");

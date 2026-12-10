@@ -74,5 +74,27 @@ assert(publicCard.includes('for="lead-card-choice-card-1"') && publicCard.includ
 assert(publicCard.includes('checked') && publicCard.includes('我已加微信'), "card refresh preserves selection and personal WeChat badge");
 const allCard = vm.runInContext("leadsState.tab='all'; renderLeadResourceCard({id:'card-2',name:'未跟进客户',phone:'139****0002'})", context);
 assert(allCard.includes("上次跟进人：暂无") && allCard.includes("上次跟进时间：未跟进"), "all resources use the same card fields with clear empty values");
+const resultList = vm.runInContext("renderLeadMineList([{id:'latest',name:'客户',phone:'13800000000',lastFollowupResult:'no_answer',lastFollowupContent:'下午再联系',createdAt:'2026-12-10T00:00:00Z'}])", context);
+assert(resultList.indexOf('<span>跟进结果</span>') < resultList.indexOf('<span>最近跟进内容</span>'));
+assert(resultList.includes('lead-result-no_answer') && resultList.includes("下午再联系"));
+assert(!resultList.includes("录入时间"), "private list no longer includes creation time");
+const resultPicker = vm.runInContext("renderLeadResultFilter('connected,no_answer')", context);
+assert.strictEqual((resultPicker.match(/ checked/g) || []).length, 2, "result filter restores multiple selected values");
+assert(resultPicker.includes("拒绝联系") && resultPicker.includes("清空") && resultPicker.includes("确定"));
+assert(vm.runInContext("leadResultPill('')", context).includes("未跟进"), "an absent result is not an effective connection");
+vm.runInContext(`
+  resultBoxes=[{value:'connected',checked:true},{value:'no_answer',checked:true},{value:'busy',checked:false}];
+  resultSummary={textContent:''};
+  document.querySelectorAll=selector=>selector==='[data-lead-result-option]:checked'?resultBoxes.filter(el=>el.checked):selector==='[data-lead-result-option]'?resultBoxes:[];
+  document.querySelector=()=>resultSummary;
+  document.getElementById=id=>({value:id==='lead-filter-q'?'客户':''});
+  leadsState.tab='mine'; leadsState.page=4;
+  leadFilter();
+`, context);
+assert.strictEqual(vm.runInContext("leadsState.filters.followupResults", context), "connected,no_answer", "submit sends all selected result values");
+assert.strictEqual(vm.runInContext("leadsState.page", context), 1);
+vm.runInContext("leadClearResultFilter();leadFilter()", context);
+assert.strictEqual(vm.runInContext("leadsState.filters.followupResults", context), "", "clearing result choices restores all results");
+assert.strictEqual(vm.runInContext("resultSummary.textContent", context), "全部跟进结果（可多选）");
 
 console.log("lead cross-page selection and 100-item limit tests passed");

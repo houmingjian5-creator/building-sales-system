@@ -75,6 +75,7 @@ function publicLead(row, user, secrets) {
   if (full) {
     result.customerId = row.customer_id; result.contact = row.contact; result.address = row.address; result.wechatStatus = publicWechatStatus(row.consent_status);
     result.lastFollowupContent = String(row.last_followup_content || "");
+    result.lastFollowupResult = RESULTS.indexOf(row.last_followup_result) >= 0 ? row.last_followup_result : "";
     result.followupCount = Number(row.followup_count || 0);
     result.seaEnteredAt = row.sea_entered_at || row.created_at || null;
   }
