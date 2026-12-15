@@ -173,6 +173,10 @@ assert(
   renderDocumentWithoutCustomers(testOrder.id).includes("订单快照客户"),
   "The order detail modal must open from order snapshot data before customers are loaded."
 );
+assert.strictEqual(
+  renderDocumentWithoutCustomers(testOrder.id).split("downloadOrderWorkbook('order-lazy-customer', this)").length - 1, 2,
+  "Both desktop and mobile exports must target the open order."
+);
 
 assert(
   app.includes("syncOrderPopoverLayer") && app.includes("has-open-popover"),

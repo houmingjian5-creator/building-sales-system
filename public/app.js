@@ -2633,6 +2633,7 @@ function documentModal(id) {
             <div class="order-document-mobile-actions">
               <button class="btn" onclick="printOrder('${order.id}')">${svgIcon("print")}<span>打印</span></button>
               <button class="btn" onclick="copyOrderText('${order.id}')">${svgIcon("copy")}<span>复制文字</span></button>
+              <button class="btn" onclick="downloadOrderWorkbook('${order.id}', this)">${svgIcon("table")}<span>导出表格</span></button>
               <button class="btn primary" onclick="downloadOrderImage('${order.id}')">${svgIcon("image")}<span>导出图片</span></button>
             </div>
           </section>
@@ -2641,6 +2642,7 @@ function documentModal(id) {
             <div class="document-actions">
               <button class="btn export-btn" onclick="printOrder('${order.id}')">${svgIcon("print")}<span>打印</span></button>
               <button class="btn export-btn" onclick="copyOrderText('${order.id}')">${svgIcon("copy")}<span>导出文字版</span></button>
+              <button class="btn export-btn" onclick="downloadOrderWorkbook('${order.id}', this)">${svgIcon("table")}<span>导出表格</span></button>
               <button class="btn export-btn primary" onclick="downloadOrderImage('${order.id}')">${svgIcon("image")}<span>导出图片</span></button>
             </div>
           </div>
@@ -2710,6 +2712,7 @@ function svgIcon(type) {
     orders: `<svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>`,
     plus: `<svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
     image: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m5 18 4.5-4.5 3 3 2.5-2.5 4 4"/></svg>`,
+    table: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M9 9v11M15 9v11"/></svg>`,
     copy: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>`,
     truck: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17h4V5H2v12h3"/><path d="M14 9h4l4 4v4h-3"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>`,
     print: `<svg viewBox="0 0 24 24"><path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v7H7z"/></svg>`,
@@ -2963,6 +2966,25 @@ function downloadBlob(filename, mimeType, content) {
   // WebKit may hand a blob URL to its download process after the click handler
   // has returned. Keep it alive long enough for that hand-off to finish.
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function downloadOrderWorkbook(orderId, button) {
+  button.disabled = true;
+  try {
+    const response = await apiFetch(`/api/orders/${encodeURIComponent(orderId)}?format=xlsx`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "导出订单表格失败，请稍后重试");
+    }
+    const disposition = response.headers.get("content-disposition") || "";
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const blob = await response.blob();
+    downloadBlob(match ? decodeURIComponent(match[1]) : "订单.xlsx", blob.type, blob);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function downloadOrderHtml(orderId) {

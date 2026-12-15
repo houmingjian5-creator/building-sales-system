@@ -356,7 +356,7 @@
   .order-document-mobile-list article>b { color:#2858df; white-space:nowrap; }
   .order-document-mobile-remark { display:flex; gap:8px; padding:8px 10px; border:1px solid #dfe6f2; border-radius:9px; background:#fff; }
   .order-document-mobile-remark b { flex:0 0 auto; }
-  .order-document-mobile-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  .order-document-mobile-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
   .order-document-mobile-actions .btn { min-width:0; min-height:38px; padding:5px; gap:4px; font-size:11px; }
   .order-document-mobile-actions svg { width:15px; }
 

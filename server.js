@@ -1334,6 +1334,62 @@ function productSheetRow(product, options) {
   return row;
 }
 
+async function buildOrderWorkbook(order, products = []) {
+  // Use the same public order as the detail view, including signed returns and adjustments.
+  const workbook = await XlsxPopulate.fromBlankAsync();
+  const title = dashboardIsReturn(order) ? "退货单" : "销售订单";
+  const sheet = workbook.sheet(0).name(title);
+  [8, 34, 22, 9, 10, 15, 17].forEach((width, i) => sheet.column(i + 1).width(width));
+  const mergedText = (range, text) => {
+    const cells = sheet.range(range).merged(true);
+    cells.startCell().value(text);
+    cells.style("wrapText", true);
+  };
+  mergedText("A1:G1", "材达家建材销售系统 · " + title);
+  sheet.range("A1:G1").style({ bold: true, fontSize: 16, fontColor: "19366D", horizontalAlignment: "center" });
+  sheet.row(1).height(34);
+  mergedText("A2:C2", "客户：" + (order.customerName || "客户信息缺失"));
+  mergedText("D2:G2", "单号：" + order.no);
+  mergedText("A3:C3", "日期：" + (order.date || "-"));
+  mergedText("D3:G3", "销售：" + (order.salesName || "-") + "    销售电话：" + (order.salesPhone || "-"));
+  function fullWidthText(row, text) {
+    mergedText(`A${row}:G${row}`, text);
+    const lines = text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 48)), 0);
+    sheet.row(row).height(Math.min(405, 20 * lines + 5));
+  }
+  fullWidthText(4, "地址：" + (order.address || "-"));
+  sheet.row(2).height(25);
+  sheet.row(3).height(25);
+  sheet.cell("A5").value([["编号", "商品名称", "规格", "单位", "数量", "单价", "金额"]]);
+  sheet.range("A5:G5").style({ bold: true, fill: "3159D9", fontColor: "FFFFFF", horizontalAlignment: "center" });
+  sheet.row(5).height(24);
+  sheet.freezePanes(0, 5);
+  const moneyFormat = '"¥"#,##0.00;[Red]"¥"-#,##0.00';
+  order.items.forEach((item, i) => {
+    const row = i + 6;
+    const product = item.name && item.unit ? {} : products.find(p => p.id === item.productId) || {};
+    sheet.cell("A" + row).value([[
+      i + 1, item.name || product.name || "", item.spec, item.unit || product.unit || "",
+      item.quantity, item.price, Number((item.quantity * item.price).toFixed(2))
+    ]]);
+    sheet.range(`B${row}:C${row}`).style("wrapText", true);
+    sheet.range(`F${row}:G${row}`).style("numberFormat", moneyFormat);
+    if (i % 2) sheet.range(`A${row}:G${row}`).style("fill", "F3F6FC");
+  });
+  let row = order.items.length + 6;
+  function total(label, amount) {
+    mergedText(`A${row}:F${row}`, label);
+    sheet.cell("G" + row).value(Number(amount.toFixed(2))).style("numberFormat", moneyFormat);
+    sheet.range(`A${row}:G${row}`).style({ bold: true, fill: "E8EEFF", horizontalAlignment: "right" });
+    sheet.row(row++).height(24);
+  }
+  if (order.effectiveAmount.toFixed(2) !== order.amount.toFixed(2)) total("商品合计", order.amount);
+  total("此单合计金额", order.effectiveAmount);
+  fullWidthText(row, "备注：" + (String(order.remark || "").trim() || "无"));
+  sheet.range("A1:G" + row).style("verticalAlignment", "center");
+  return Buffer.from(await workbook.outputAsync());
+}
+
 async function buildProductWorkbook(products, options) {
   const includeCost = !options || options.includeCost !== false;
   const workbook = await XlsxPopulate.fromBlankAsync();
@@ -5134,7 +5190,13 @@ async function handleApi(req, res) {
       return sendJson(res, 200, { id: order.id, deleted: true });
     }
     if (user.role === "销售人员" && order.salesUserId !== user.id) {
-      return sendError(res, 403, "无权修改该订单");
+      return sendError(res, 403, method === "GET" ? "无权查看该订单" : "无权修改该订单");
+    }
+    if (method === "GET" && url.searchParams.get("format") === "xlsx") {
+      const detail = publicOrder(order, db);
+      const buffer = await buildOrderWorkbook(detail, db.products);
+      const title = dashboardIsReturn(detail) ? "退货单" : "销售订单";
+      return sendBuffer(res, 200, buffer, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", `${title}-${detail.no}.xlsx`);
     }
     if (method === "PUT" || method === "PATCH") {
       const payload = await readBody(req);
@@ -5389,6 +5451,7 @@ module.exports.customerMatchesSearch = customerMatchesSearch;
 module.exports.customerOrderReferenceCount = customerOrderReferenceCount;
 module.exports.preserveCustomerOrderSnapshots = preserveCustomerOrderSnapshots;
 module.exports.buildProductWorkbook = buildProductWorkbook;
+module.exports.buildOrderWorkbook = buildOrderWorkbook;
 module.exports.parseProductWorkbook = parseProductWorkbook;
 module.exports.assistantVisibleCustomers = assistantVisibleCustomers;
 module.exports.assistantVisibleOrders = assistantVisibleOrders;

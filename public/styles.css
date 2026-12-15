@@ -5895,6 +5895,7 @@ body .ios-image-save-backdrop { z-index: 10020; }
 
 .document-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   width: min(900px, 100%);
@@ -5930,6 +5931,7 @@ body .ios-image-save-backdrop { z-index: 10020; }
 
 .document-toolbar .document-actions {
   margin-left: auto;
+  flex-wrap: wrap;
 }
 
 .document-toolbar .btn {
