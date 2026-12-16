@@ -41,6 +41,12 @@ const state = {
   aiDraftCustomerId: "",
   aiDraftOrderType: "",
   aiLearnPairs: [],
+  aiApplied: null,
+  phoneOrigin: "",
+  phoneBackup: null,
+  phoneCartEdit: false,
+  phoneRevising: false,
+  phoneSubmitting: false,
   loginPasswordVisible: false,
   editProductQuery: "",
   editProductCategory: "全部",
@@ -310,8 +316,11 @@ function updateOrderDraftField(field, value) {
 }
 
 function selectOrderCustomer(customerId) {
+  if (state.selectedCustomerId === customerId && state.modal && state.modal.type === "phoneCustomer") { state.createCustomerPickerOpen = false; render(); return; }
   const customer = byId(orderCustomerChoices(), customerId);
   if (!customer) return;
+  if (phoneOrderMode() && state.selectedCustomerId && !confirm("切换客户会重置配送信息并保留购物车商品，请确认商品适用于新客户。")) return;
+  if (state.aiGroups.length && !state.aiDraftCustomerId && !state.selectedCustomerId && state.aiDraftOrderType === state.orderType) state.aiDraftCustomerId = customerId;
   state.selectedCustomerId = customerId;
   state.createCustomerQuery = orderCustomerLabel(customer);
   state.createCustomerPickerOpen = false;
@@ -347,6 +356,7 @@ function refreshCreateCustomerResults() {
 }
 
 function openCreateCustomerPicker() {
+  if (state.modal && state.modal.type === "phoneCustomer") state.createCustomerQuery = document.getElementById("createCustomerSearch").value;
   state.createCustomerPickerOpen = true;
   refreshCreateCustomerResults();
 }
@@ -367,11 +377,15 @@ function updateCreateCustomerSearch(input) {
   state.createCustomerPickerOpen = true;
   if (input.dataset.composing === "true") return;
   clearTimeout(inputRenderTimer);
-  inputRenderTimer = setTimeout(refreshCreateCustomerResults, 100);
+  inputRenderTimer = setTimeout(() => {
+    refreshCreateCustomerResults();
+    if (phoneOrderMode() && state.createCustomerQuery.trim()) searchPhoneCustomers(input);
+  }, 180);
 }
 
 function setOrderSalesperson(userId) {
   if (!canChooseSalesperson() || !activeSalesUsers().some((user) => user.id === userId)) return;
+  if (phoneOrderMode() && state.selectedCustomerId && !confirm("切换销售会重置客户与配送信息，保留购物车。是否继续？")) { render(); return; }
   state.salesUserId = userId;
   state.selectedCustomerId = "";
   state.createCustomerQuery = "";
@@ -575,6 +589,7 @@ function render() {
       </aside>
       <main class="main">
         <header class="topbar">
+          ${phoneOrderMode() && ["create","returns"].includes(state.route) ? `<button class="po-back" onclick="setRoute(state.phoneOrigin || 'orders')" aria-label="返回">‹</button><button class="po-save" onclick="savePhoneCart()">存清单</button>` : ""}
           <div>
             <h1 class="page-title">${titleForRoute()}</h1>
             <p class="page-subtitle">${subtitleForRoute()}</p>
@@ -661,6 +676,10 @@ async function logout() {
     state.mobileCartOpen = false;
     state.mobileFilterOpen = "";
     state.aiDraft = null;
+    state.phoneOrigin = "";
+    state.phoneBackup = null;
+    state.aiApplied = null;
+    state.aiLearnPairs = [];
     state.aiGroups = [];
     state.aiActiveGroupId = "";
     state.aiActiveResultKey = "";
@@ -800,6 +819,7 @@ function mobileCartItemCount() {
 
 function renderMobileCart() {
   if (!["create", "returns"].includes(state.route)) return "";
+  if (phoneOrderMode()) return state.modal ? "" : phoneCart();
   const itemCount = mobileCartItemCount();
   const title = state.orderType === "return" ? "退货清单" : "购物车";
   return `
@@ -832,6 +852,7 @@ function toggleMobileCart() {
     closeMobileCart();
     return;
   }
+  state.phoneCartEdit = false;
   state.mobileCartOpen = true;
   state.mobileMoreOpen = false;
   render();
@@ -961,6 +982,9 @@ function signedOrderPrice(item, price) {
 function openAiOrderModal() {
   const aiSessionChanged = state.aiDraftCustomerId !== state.selectedCustomerId || state.aiDraftOrderType !== state.orderType;
   if (!state.aiGroups.length || aiSessionChanged) {
+    state.aiApplied = null;
+    state.phoneRevising = false;
+    state.phoneBackup = null;
     if (aiSessionChanged && aiRecognitionAbortController) aiRecognitionAbortController.abort();
     if (aiSessionChanged) aiRecognitionRunId += 1;
     state.aiDraft = null;
@@ -999,10 +1023,13 @@ function cancelClearAiOrder() {
   render();
 }
 
-function clearAiOrderSession() {
+function clearAiOrderSession(close = true) {
   if (aiRecognitionAbortController) aiRecognitionAbortController.abort();
   aiRecognitionAbortController = null;
   aiRecognitionRunId += 1;
+  state.aiApplied = null;
+  state.phoneRevising = false;
+  state.phoneBackup = null;
   state.aiDraft = null;
   state.aiLoading = false;
   state.aiProgress = null;
@@ -1019,6 +1046,7 @@ function clearAiOrderSession() {
   state.aiDraftCustomerId = "";
   state.aiDraftOrderType = "";
   state.aiCloseConfirmOpen = false;
+  if (!close) return;
   state.modal = null;
   render();
 }
@@ -1030,6 +1058,7 @@ function addAiGroup() {
     return;
   }
   const group = { id: `ai-${Date.now()}`, cat1: "", cat2: "", content: "" };
+  state.aiError = "";
   state.aiGroups.push(group);
   state.aiActiveGroupId = group.id;
   state.aiSourceDirty = true;
@@ -1047,6 +1076,7 @@ function removeAiGroup(groupId) {
 function setAiGroupCategory(groupId, cat1) {
   const group = state.aiGroups.find((item) => item.id === groupId);
   if (!group) return;
+  state.aiError = "";
   group.cat1 = cat1;
   group.cat2 = "";
   state.aiSourceDirty = true;
@@ -1070,6 +1100,7 @@ function updateAiGroupText(groupId, value) {
 
 function setAiActiveGroup(groupId) {
   if (!state.aiGroups.some((group) => group.id === groupId)) return;
+  state.aiError = "";
   state.aiActiveGroupId = groupId;
   refreshAiGroupEditor();
 }
@@ -1081,6 +1112,14 @@ function setAiSourceEditorOpen(open) {
 async function analyzeAiOrder() {
   const validGroups = state.aiGroups.filter((group) => group.cat1 && group.content.trim());
   if (!validGroups.length || validGroups.length !== state.aiGroups.length) {
+    if (phoneOrderMode()) {
+      const missing = state.aiGroups.find(g => !g.cat1 || !g.content.trim());
+      state.aiActiveGroupId = missing.id;
+      state.aiError = !missing.cat1 ? "请选择本组材料分类" : "请填写本组材料清单";
+      render();
+      document.querySelector(".phone-order [role=alert]").scrollIntoView({block:"center"});
+      return;
+    }
     state.aiError = "每个材料窗口都需要选择一级分类并填写材料内容。请逐个检查上方标签。";
     render();
     return;
@@ -1272,6 +1311,7 @@ function markAiDraftGroupFallback(draft, groupId, error) {
 
 function refreshAiRecognitionUi(includeResults = false) {
   if (!state.modal || state.modal.type !== "aiOrder") return;
+  if (phoneOrderMode()) { render(); return; }
   refreshAiGroupEditor();
   const current = document.querySelector("[data-ai-progress]");
   if (current) {
@@ -1287,9 +1327,10 @@ function finishAiOrderRecognition(runId) {
   state.aiLoading = false;
   state.aiDraftDirty = false;
   state.aiSourceDirty = false;
+  state.aiSourceEditorOpen = false;
   const draftItems = aiDraftItems(state.aiDraft);
   const firstIssue = draftItems.find((item) => item.status !== "confirmed");
-  state.aiReviewFilter = firstIssue ? "issues" : "all";
+  state.aiReviewFilter = !phoneOrderMode() && firstIssue ? "issues" : "all";
   state.aiActiveResultKey = (firstIssue || draftItems[0] || {}).key || "";
   state.aiMobileEditorOpen = false;
   state.aiError = "";
@@ -1441,6 +1482,7 @@ function selectAiCandidateChoice(input) {var _input$closest;
       if (entry) entry.item.learnAlias = false;
     }
   }
+  if (phoneOrderMode() && state.aiMobileEditorOpen) { render(); return; }
   const matchedPicker = (_input$closest = input.closest("[data-ai-matched-line]")) === null || _input$closest === void 0 ? void 0 : _input$closest.querySelector(".ai-matched-picker");
   const summary = matchedPicker === null || matchedPicker === void 0 ? void 0 : matchedPicker.querySelector(":scope > summary");
   if (matchedPicker && summary) {
@@ -1792,7 +1834,7 @@ async function updateAiManualSearch(input, key, rawName, cat1, cat2, orderIndex 
   }
 }
 
-function applyAiDraft() {
+function applyAiDraft(extra = false) {
   if (!state.aiDraft) return;
   const draftItems = aiDraftItems(state.aiDraft);
   const unresolved = draftItems.filter((item) => item.status !== "confirmed");
@@ -1828,13 +1870,12 @@ function applyAiDraft() {
     alert("商品数量必须为大于 0 的整数，请检查标红的数量。");
     return;
   }
-  entries.sort((a, b) => a.orderIndex - b.orderIndex).forEach((entry) => {
-    if (addDraftLine(entry.productId, entry.quantity)) rememberAiChoice(entry.rawName, entry.productId, entry.learnAlias);
-  });
-  persistCart();
-  const count = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+  entries.sort((a, b) => a.orderIndex - b.orderIndex);
+  if (!commitAiEntries(entries, extra)) return;
+  state.phoneRevising = false;
+  if (phoneOrderMode()) return openPhoneReview();
   closeModal();
-  showToast(`AI 已填入 ${count} 件商品，请确认后保存订单`);
+  showToast("已核对 AI 清单，请确认购物车后保存订单");
 }
 
 function statusBadge(status) {
@@ -1930,6 +1971,7 @@ async function toggleUserStatus(id) {
 function renderModal() {
   if (!state.modal) return "";
   const { type, id } = state.modal;
+  if (type === "phoneCustomer") return phoneCustomerPage();
   if (type === "customer") return customerModal(id);
   if (type === "customerOrders") return customerOrdersModal(id);
   if (type === "product") return productModal(id);
@@ -1970,6 +2012,11 @@ function aiProgressHtml() {
 }
 
 function refreshAiGroupEditor() {
+  if (phoneOrderMode()) {
+    const scroll = document.querySelector(".phone-order .po-scroll");
+    if (scroll) scroll.innerHTML = phoneAiSourceBody();
+    return;
+  }
   const current = document.querySelector(".ai-modal .ai-group-editor");
   if (!current) {
     render();
@@ -1986,6 +2033,7 @@ function refreshAiGroupEditor() {
 }
 
 function aiOrderModal() {
+  if (phoneOrderMode()) return phoneAiModal();
   const customer = byId(customers, state.selectedCustomerId);
   const draft = state.aiDraft;
   const sourceEditor = aiGroupEditorHtml();
@@ -2275,7 +2323,7 @@ function renderAiUnmatched(list) {
 }
 function customerModal(id) {var _state$user4;
   const c = byId(customers, id) || {};
-  const ownerId = c.ownerId || ((_state$user4 = state.user) === null || _state$user4 === void 0 ? void 0 : _state$user4.id) || "";
+  const ownerId = c.ownerId || (["create","returns"].includes(state.route) && state.salesUserId) || ((_state$user4 = state.user) === null || _state$user4 === void 0 ? void 0 : _state$user4.id) || "";
   return modalShell(id ? "编辑客户" : "新增客户", `
     <div class="form-grid">
       <div class="field"><label>客户名称 *</label><input id="customerName" class="input" value="${html(c.name || "")}" /></div>
@@ -2329,6 +2377,8 @@ async function saveCustomer(id) {var _document$getElementB6, _document$getElemen
       if (index >= 0) customers[index] = data.customer;
     } else {
       customers.unshift(data.customer);
+      if (state.aiGroups.length && !state.aiDraftCustomerId && !state.selectedCustomerId && state.aiDraftOrderType === state.orderType) state.aiDraftCustomerId = data.customer.id;
+      if (phoneOrderMode() && ["create","returns"].includes(state.route) && canChooseSalesperson()) state.salesUserId = data.customer.ownerId;
       state.selectedCustomerId = data.customer.id;
       resetOrderDraft(data.customer);
     }
@@ -3700,6 +3750,10 @@ async function loadCustomers(options = {}) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "客户数据加载失败");
   customers = data.items || data.customers || [];
+  if (forCreate && phoneOrderMode() && state.selectedCustomerId && !byId(customers, state.selectedCustomerId)) {
+    const res = await latestApiFetch("phone-selected-customer", "/api/customers" + queryString({ ids:state.selectedCustomerId, salesUserId:state.salesUserId, pageSize:1 }));
+    if (res && res.ok) mergeCustomerCache((await res.json()).items);
+  }
   if (!forCreate) {
     state.customerOrderDetails = {};
     state.expandedCustomerUnpaidId = "";
@@ -4492,6 +4546,7 @@ function renderCreateOrder() {
   `<div class="field order-salesperson-field"><label>代下单销售人员</label><select class="select" onchange="setOrderSalesperson(this.value)">${activeSalesUsers().map((u) => `<option value="${html(u.id)}" ${u.id === state.salesUserId ? "selected" : ""}>${html(u.name)}</option>`).join("")}</select></div>` :
   "";
   return `
+    ${phoneOrderMode() ? phoneCustomerSummary() : `
     <div class="card card-pad create-order-meta-card" style="margin-bottom:16px">
       <button type="button" class="create-order-summary" aria-expanded="${state.mobileOrderDetailsOpen}" onclick="toggleMobileOrderDetails()">
         <span><strong>${html((customer === null || customer === void 0 ? void 0 : customer.name) || "请选择客户")}</strong><small>${html(customer ? `${customer.phone || "未填写电话"} · ${state.orderAddress || "未填写地址"}` : "点击展开客户与配送信息")}</small></span>
@@ -4505,6 +4560,7 @@ function renderCreateOrder() {
         <div class="field order-remark-field" style="grid-column:1/-1"><label>订单备注</label><textarea id="orderRemarkInput" class="textarea compact-textarea" placeholder="可填写配送说明、客户要求等" oninput="updateOrderDraftField('remark',this.value)">${html(state.orderRemark)}</textarea></div>
       </div></div>
     </div>
+    `}
     <div class="product-layout create-product-layout">
       <div class="create-product-column">
         <div class="mobile-product-filters">
@@ -4555,7 +4611,7 @@ async function saveOrder() {var _data$learnedAliases;
     address: state.orderAddress.trim(),
     remark: state.orderRemark.trim(),
     payStatus: "未付款",
-    aiLearnPairs: state.aiLearnPairs,
+    aiLearnPairs: state.aiDraftOrderType && state.aiDraftOrderType !== state.orderType ? [] : state.aiLearnPairs,
     items: state.cart.map((item) => {
       const product = byId(products, item.productId) || {};
       return {
@@ -4594,17 +4650,8 @@ async function saveOrder() {var _data$learnedAliases;
   });
   clearPersistedCart(state.orderType);
   state.cart = [];
+  clearAiOrderSession(false);
   state.aiLearnPairs = [];
-  state.aiDraft = null;
-  state.aiGroups = [];
-  state.aiActiveGroupId = "";
-  state.aiActiveResultKey = "";
-  state.aiMobileEditorOpen = false;
-  state.aiDraftDirty = false;
-  state.aiSourceDirty = false;
-  state.aiSourceEditorOpen = false;
-  state.aiDraftCustomerId = "";
-  state.aiDraftOrderType = "";
   state.selectedCustomerId = "";
   state.createCustomerQuery = "";
   state.createCustomerPickerOpen = false;
@@ -5331,6 +5378,7 @@ function setCartQuantity(productId, value) {
     return;
   }
   renderKeepingCartScroll(() => {
+    limitAiContribution(productId, Number(value));
     line.quantity = Number(value);
   });
 }
@@ -5360,7 +5408,7 @@ function addToCart(productId) {
   persistCart(state.orderType, true);
   render();
   pulseMotion(".product-card.selected, .mobile-cart-summary strong, .desktop-cart-trigger strong");
-  showToast("已加入购物车");
+  if (!phoneOrderMode()) showToast("已加入购物车");
 }
 
 function cartLine(item) {
@@ -5399,6 +5447,7 @@ function changeQty(productId, delta) {
 }
 
 function removeCartItem(productId) {
+  limitAiContribution(productId, 0);
   const line = Array.from(document.querySelectorAll(".cart-line")).find((element) => element.dataset.cartProductId === String(productId));
   if (line && !motionIsReduced()) {
     state.cart = state.cart.filter((item) => item.productId !== productId);
@@ -6185,6 +6234,7 @@ function costReconcileClass(status) {
 }
 
 function openOrderRoute(type = "sale") {
+  if (!["create","returns"].includes(state.route)) state.phoneOrigin = state.route;
   const nextType = type === "return" ? "return" : "sale";
   persistCart(state.orderType);
   state.orderType = nextType;
@@ -6203,6 +6253,7 @@ function openOrderRoute(type = "sale") {
 }
 
 function setRoute(route) {
+  if (!["create","returns"].includes(state.route) && ["create","returns"].includes(route)) state.phoneOrigin = state.route;
   if (["costs", "audit"].includes(route) && !isAdmin()) return;
   const previousType = state.orderType;
   persistCart(previousType);
@@ -6371,6 +6422,9 @@ async function repeatOrder(orderId) {
     return alert("该订单中的商品当前均不在售，无法加入购物车");
   }
 
+  clearAiOrderSession(false);
+  state.aiLearnPairs = [];
+  state.phoneOrigin = "orders";
   state.cart = nextCart;
   state.selectedCustomerId = customer.id;
   state.salesUserId = canChooseSalesperson() ? order.salesUserId : state.user.id;
@@ -7509,8 +7563,10 @@ function bindCartPersistenceGuards() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    if (state.phoneSubmitting) return;
     if (state.modal) {
       event.preventDefault();
+      if (state.modal.type === "aiOrder" && state.phoneBackup) return cancelPhoneAiEdit();
       closeModal();
     } else if (state.mobileCartOpen) {
       event.preventDefault();
