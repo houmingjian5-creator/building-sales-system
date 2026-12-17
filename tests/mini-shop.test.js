@@ -34,6 +34,17 @@ assert.strictEqual(shop.data.items[0].amount,"7.00");
 shop.onHide();
 require("../miniprogram/pages/bind/index");
 page.onLoad();
+const binding = page;
+for (const [msg,reason] of [["user deny","已取消"],["privacy","隐私"],["jsapi has no permission","权限"],["quota","额度"],["network","网络"],["unknown","授权码"]]) {
+  binding.bindPhone({detail:{errMsg:"getPhoneNumber:fail "+msg,errno:102,encryptedData:"sensitive"}});
+  assert(binding.data.error.includes(reason) && binding.data.error.includes("102"));
+  assert(!binding.data.error.includes("sensitive"));
+}
+assert.strictEqual(requests.length,1);
+finish(requests.shift(),{status:"none"});
+binding.changeName({detail:{value:"测试"}});
+binding.bindPhone({detail:{code:"valid-phone-code"}});
+assert.strictEqual(requests[0].data.phoneCode,"valid-phone-code");
 finish(requests.shift(),{status:"approved",token:"verified"});
 shop.onShow();
 assert.strictEqual(requests[0].header["X-Mini-Token"],"verified");

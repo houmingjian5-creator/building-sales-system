@@ -4,6 +4,7 @@ page {background:#f2f7f6;color:#526862;font-size:29rpx;line-height:1.7}
 .panel {background:#fff;padding:42rpx 32rpx;border-radius:32rpx}
 .title {font-size:44rpx;color:#123d36;font-weight:700;margin-bottom:14rpx}
 .note {font-size:25rpx}
+.privacy {color:#006b60;text-decoration:underline}
 input {margin:32rpx 0 18rpx;border:2rpx solid #dae6e2;border-radius:16rpx;padding:20rpx}
 button {margin:32rpx auto 0;border-radius:60rpx;background:#006b60;color:white;font-size:30rpx}
 button::after {border:none}

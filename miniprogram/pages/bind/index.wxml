@@ -6,7 +6,7 @@
     <view wx:if="{{suffix}}">验证手机尾号　{{suffix}}</view>
     <block wx:if="{{status === 'none' || status === 'revoked' || status === 'rejected'}}">
       <input placeholder="请输入您的称呼或单位名称" maxlength="60" bindinput="changeName" />
-      <view class="note">手机号仅用于匹配客户档案与身份核验。新客户由门店审核。</view>
+      <view class="note">手机号用于匹配客户档案与身份核验。新客户由门店审核。<text class="privacy" bindtap="privacy">查看隐私指引</text></view>
       <button open-type="getPhoneNumber" bindgetphonenumber="bindPhone" disabled="{{busy || !name}}">授权手机号并申请绑定</button>
     </block>
     <view class="error" wx:if="{{error}}">{{error}}</view>
