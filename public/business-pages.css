@@ -590,3 +590,30 @@
   }
   .product-mobile-select { top:1px!important; left:1px!important; width:20px!important; height:20px!important; }
 }
+
+/* Small-program catalog controls are independent of the internal sales status. */
+.catalog-tools, .catalog-tools label, .catalog-mobile, .catalog-edit label {
+  display:flex; align-items:center; gap:8px;
+}
+.catalog-tools { flex-wrap:wrap; margin:10px 0; gap:12px; font-size:13px; }
+.catalog-tools .select, .catalog-tools .input { width:auto; min-height:36px; padding:6px 10px; }
+.catalog-tools .input { width:76px; }
+.catalog-tools summary { color:var(--primary); cursor:pointer; padding:8px 0; }
+.catalog-tools details[open] { flex-basis:100%; }
+.catalog-tools form, .catalog-edit {
+  padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--soft);
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+}
+.catalog-edit { margin:14px 0; }
+.catalog-edit label, .catalog-edit .hint, .catalog-tools .hint { width:100%; }
+.catalog-edit input { width:18px; height:18px; }
+.catalog-edit textarea { width:100%; min-height:72px; }
+.catalog-switch {
+  font-size:12px; white-space:nowrap; border:1px solid #c7d7f6; color:#2845b6;
+  border-radius:8px; background:#eff5ff; padding:7px 10px; cursor:pointer;
+}
+.catalog-switch.listed { background:#e5f8ef; color:#086442; border-color:#ace4ce; }
+.catalog-switch:disabled { opacity:.55; cursor:default; }
+.catalog-mobile { grid-column:1/-1; grid-row:2; justify-content:space-between; font-size:12px;
+  padding:5px 2px 0; border-top:1px solid var(--line); }
+.catalog-mobile .catalog-switch { min-height:36px; }

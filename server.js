@@ -1,3 +1,4 @@
+const catalog = require("./public/catalog");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -219,6 +220,7 @@ function compactAuditEntity(collection, item) {
     category1: item.category1, category2: item.category2, unit: item.unit,
     price: item.price, cost: item.cost, status: item.status,
     aliases: splitAliases(item.aliases),
+    miniListed: catalog.listed(item), miniDescription: item.miniDescription,
     imageCount: productImageFiles(item).length,
   });
   if (collection === "orders") {
@@ -328,6 +330,10 @@ function auditDatabaseChanges(beforeDb, afterDb, user, req) {
       changes.push({ collection, entityType: collectionNames[collection], entityId: id, action, before, after, passwordChanged });
     });
   });
+  if (catalog.rate(beforeDb) !== catalog.rate(afterDb)) {
+    changes.push({ entityType: "商品", entityId: "零售加价比例", action: "编辑",
+      before: { retailMarkup: catalog.rate(beforeDb) }, after: { retailMarkup: catalog.rate(afterDb) } });
+  }
   if (changes.length > 30) {
     appendAuditLog(Object.assign(auditActor(user), {
       action: "批量操作", entityType: "批量数据", entityId: "",
@@ -1276,6 +1282,8 @@ function publicProduct(product, options) {
     brand: product.brand || product.cat1 || '',
     cat1: product.cat1 || '',
     cat2: product.cat2 || '',
+    miniListed: catalog.listed(product),
+    miniDescription: product.miniDescription || '',
     imageUrl: imageUrls[0] || '',
     imageUrls: imageUrls,
     name: product.name || '',
@@ -1294,6 +1302,7 @@ function publicProduct(product, options) {
 function normalizeProductPayload(payload, existing = {}) {
   const cat1 = payload.cat1 || existing.cat1 || '\u8f85\u52a9\u5546\u54c1';
   const imageFiles = productImageFiles(existing);
+  const status = payload.status || existing.status || "在售";
   return {
     ...existing,
     id: existing.id || payload.id || payload.code || newId(),
@@ -1306,7 +1315,9 @@ function normalizeProductPayload(payload, existing = {}) {
     unit: payload.unit || existing.unit || '\u4e2a',
     price: Number(payload.price || 0),
     cost: Number(payload.cost || 0),
-    status: payload.status || existing.status || '\u5728\u552e',
+    status,
+    miniListed: status === "在售" && (payload.miniListed === undefined ? catalog.listed(existing) : payload.miniListed === true),
+    miniDescription: payload.miniDescription === undefined ? existing.miniDescription || "" : payload.miniDescription.trim(),
     aliases: splitAliases(payload.aliases !== undefined ? payload.aliases : existing.aliases),
     color: existing.color || payload.color || '#dbe4ef',
     stock: Number(existing.stock || payload.stock || 0),
@@ -4536,6 +4547,7 @@ async function handleApi(req, res) {
         leads: leadModule.capability(user),
         users: db.users.map(sanitizeUser),
         categories: categoryMap,
+        retailMarkup: catalog.rate(db),
         counts: {
           customers: db.customers.filter((customer) => user.role !== "销售人员" || customer.ownerId === user.id).length,
           products: db.products.length,
@@ -4902,6 +4914,29 @@ async function handleApi(req, res) {
     }
   }
 
+  if (method === "PUT" && url.pathname === "/api/catalog/markup") {
+    if (!requireAdmin(req, res)) return;
+    const payload = await readBody(req);
+    if (!catalog.validRate(payload.rate)) return sendError(res, 400, "加价比例须为 0 至 100 的整数");
+    const db = readDb();
+    db.retailMarkup = payload.rate;
+    writeDb(db);
+    return sendJson(res, 200, { retailMarkup: db.retailMarkup });
+  }
+
+  if (method === "PUT" && url.pathname === "/api/catalog/listing") {
+    if (!requireAdmin(req, res)) return;
+    const payload = await readBody(req);
+    if (typeof payload.listed !== "boolean") return sendError(res, 400, "请选择上架状态");
+    const db = readDb();
+    const product = db.products.find((item) => item.id === payload.id);
+    if (!product) return sendError(res, 404, "商品不存在");
+    if (payload.listed && (product.status || "在售") !== "在售") return sendError(res, 400, "停用商品不能上架");
+    product.miniListed = payload.listed;
+    writeDb(db);
+    return sendJson(res, 200, { product: publicProduct(product, { includeCost: true }) });
+  }
+
   if (url.pathname === "/api/products") {
     const user = requireUser(req, res);
     if (!user) return;
@@ -4912,15 +4947,18 @@ async function handleApi(req, res) {
       const category2 = url.searchParams.get("category2") || url.searchParams.get("cat2") || "";
       const status = url.searchParams.get("status") || "";
       const ids = String(url.searchParams.get("ids") || "").split(",").filter(Boolean);
+      const listing = url.searchParams.get("listing");
       let list = db.products.slice();
+      if (listing === "on" || listing === "off") list = list.filter((p) => catalog.listed(p) === (listing === "on"));
       if (ids.length) list = list.filter((product) => ids.indexOf(String(product.id)) >= 0);
       if (keyword) list = list.filter((product) => queryTextMatch([product.name, product.code, product.spec, product.brand, product.aliases], keyword));
       if (category1) list = list.filter((product) => String(product.cat1 || "") === category1);
       if (category2) list = list.filter((product) => String(product.cat2 || "") === category2);
       if (status) list = list.filter((product) => String(product.status || "在售") === status);
-      const usePaging = url.searchParams.has("page") || url.searchParams.has("pageSize") || keyword || category1 || category2 || status || ids.length;
+      const usePaging = url.searchParams.has("page") || url.searchParams.has("pageSize") || keyword || category1 || category2 || status || listing || ids.length;
       if (usePaging) {
         const result = pagedResult(list, url, 24);
+        result.retailMarkup = catalog.rate(db);
         result.items = result.items.map((product) => publicProduct(product, { includeCost: canViewProductCost(user), listOnly: true }));
         return sendJson(res, 200, result);
       }
@@ -4930,6 +4968,8 @@ async function handleApi(req, res) {
       if (!requireAdmin(req, res)) return;
       const payload = await readBody(req);
       if (!payload.name) return sendError(res, 400, "商品名称必填");
+      const issue = catalog.validate(payload);
+      if (issue) return sendError(res, 400, issue);
       const product = normalizeProductPayload(payload);
       if (db.products.some((item) => item.id === product.id)) product.id = newId();
       db.products.unshift(product);
@@ -4952,6 +4992,8 @@ async function handleApi(req, res) {
     if (method === "PUT") {
       if (!requireAdmin(req, res)) return;
       const payload = await readBody(req);
+      const issue = catalog.validate(payload);
+      if (issue) return sendError(res, 400, issue);
       const updated = normalizeProductPayload(payload, product);
       Object.assign(product, updated);
       writeDb(db);

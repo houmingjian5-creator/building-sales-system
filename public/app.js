@@ -14,6 +14,8 @@ const state = {
   orderDateTo: "",
   orderDatePreset: "all",
   productQuery: "",
+  listing: "",
+  retailMarkup: 10,
   category: "全部",
   productSubcategory: "",
   orderStatus: "全部",
@@ -3608,6 +3610,8 @@ async function loadBootstrap() {var _state$user9, _activeSalesUsers$2;
   customers = [];
   products = [];
   orders = [];
+  state.listing = "";
+  state.retailMarkup = catalog.rate(data);
   state.productCategories = data.categories || {};
   state.bootstrapCounts = data.counts || {};
   state.dataLoaded = { customers: false, products: false, createProducts: false, orders: false, dashboard: false, analytics: false };
@@ -3768,6 +3772,7 @@ async function loadProductsForRoute(route = state.route) {
     page: currentPage(key), pageSize: EDIT_PAGE_SIZES[key], q: state.productQuery,
     category1: state.category === "全部" ? "" : state.category,
     category2: state.productSubcategory,
+    listing: route === "products" && isAdmin() ? state.listing : "",
     status: route === "products" ? "" : "在售"
   };
   const response = await latestApiFetch(key, `/api/products${queryString(params)}`);
@@ -3775,6 +3780,7 @@ async function loadProductsForRoute(route = state.route) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "商品数据加载失败");
   state.remotePages[key] = data;
+  if (data.retailMarkup !== undefined) state.retailMarkup = data.retailMarkup;
   mergeProductCache(data.items || []);
   state.dataLoaded[key] = true;
 }
@@ -4328,6 +4334,87 @@ function updateCustomerUnpaidFilter(value) {
   loadCustomers().then(render).catch((error) => alert(error.message));
 }
 
+function catalogTools() {
+  return `<div class="catalog-tools">
+    <label>小程序 <select class="select" onchange="filterListing(this.value)">
+      <option value="">全部商品</option>
+      <option value="on" ${state.listing === "on" ? "selected" : ""}>已上架</option>
+      <option value="off" ${state.listing === "off" ? "selected" : ""}>未上架</option>
+    </select></label>
+    <details><summary>零售价上浮 ${catalog.rate(state)}% · 设置</summary>
+      <form onsubmit="saveMarkup(event,this)">
+        <label>统一上浮 <input class="input" name="markup" type="number" min="0" max="100" required value="${catalog.rate(state)}" /> %</label>
+        <button class="btn primary">保存比例</button>
+        <div class="hint">适用于游客和待审核客户，按分四舍五入。网页开单及审核后均用销售价。</div>
+      </form>
+    </details>
+  </div>`;
+}
+
+function retailText(price) {
+  return "¥" + catalog.retail(price, state).toFixed(2);
+}
+
+function listingButton(p) {
+  const listed = catalog.listed(p);
+  return `<button type="button" class="catalog-switch ${listed ? "listed" : ""}"
+    aria-label="${html(p.name)} 小程序${listed ? "下架" : "上架"}" ${isProductActive(p) ? "" : "disabled"}
+    onclick="changeListing(this,${jsArg(p.id)},${!listed})">${listed ? "已上架 · 下架" : "未上架 · 上架"}</button>`;
+}
+
+async function filterListing(value) {
+  state.listing = value;
+  resetPage("products");
+  try {
+    await loadProductsForRoute("products");
+  } catch (error) {
+    alert(error.message);
+  }
+  render();
+}
+
+async function updateCatalog(button, path, payload) {
+  button.disabled = true;
+  try {
+    const response = await apiFetch("/api/catalog/" + path, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "操作失败");
+    if (data.product) mergeProductCache([data.product]);
+    if (data.retailMarkup !== undefined) state.retailMarkup = data.retailMarkup;
+    showToast(path === "markup" ? "零售加价比例已保存" : payload.listed ? "已设为小程序上架" : "已从小程序下架");
+    if (state.route === "products") {
+      await loadProductsForRoute("products");
+      if (state.route === "products" && !state.modal) render();
+    }
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function saveMarkup(event, form) {
+  event.preventDefault();
+  const rate = Number(form.elements.markup.value);
+  if (catalog.validRate(rate) && confirm(`将所有商品的游客零售价改为销售价上浮 ${rate}%？已开订单不受影响。`)) {
+    updateCatalog(form.querySelector("button"), "markup", { rate });
+  }
+}
+
+function changeListing(button, id, listed) {
+  const p = byId(products, id);
+  if (!p || !confirm(`确定将「${p.name} ${p.spec || ""}」在小程序${listed ? "上架" : "下架"}？网页开单不受影响。`)) return;
+  updateCatalog(button, "listing", { id, listed });
+}
+
+function syncCatalogStatus(value) {
+  const checkbox = document.getElementById("miniListed");
+  checkbox.disabled = value !== "在售";
+  if (checkbox.disabled) checkbox.checked = false;
+}
+
 function renderProducts() {var _state$user0;
   const remote = state.remotePages.products;
   const list = remote ? remote.items : filteredProducts();
@@ -4349,6 +4436,7 @@ function renderProducts() {var _state$user0;
     </div>
     ${categoryTabs()}
     ${subcategoryTabs()}
+    ${canManage ? catalogTools() : ""}
     <div id="productTableResults">${productTableResultsHtml(list, pageData, canManage, canExport)}</div>
   `;
 }
@@ -4368,7 +4456,7 @@ function productTableResultsHtml(list, pageData, canManage = isAdmin(), canExpor
     <div class="product-list-summary"><span>共 ${pageData.total} 个商品，当前显示 ${pageData.items.length} 个</span>${canExport ? `<span>已选 ${selected.size} 个</span>` : ""}</div>
     <div class="card table-wrap product-table">
       <table>
-        <thead><tr>${canExport ? `<th class="selection-cell"><input type="checkbox" title="选择当前页" ${pageAllSelected ? "checked" : ""} onchange="toggleCurrentProductPage(this.checked)" /></th>` : ""}<th>图片</th><th>商品名称</th><th>规格</th><th>一级分类</th><th>二级分类</th><th>单位</th><th>销售价</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr>${canExport ? `<th class="selection-cell"><input type="checkbox" title="选择当前页" ${pageAllSelected ? "checked" : ""} onchange="toggleCurrentProductPage(this.checked)" /></th>` : ""}<th>图片</th><th>商品名称</th><th>规格</th><th>一级分类</th><th>二级分类</th><th>单位</th><th>销售价</th>${canManage ? "<th>零售价</th><th>小程序</th>" : ""}<th>状态</th><th>操作</th></tr></thead>
         <tbody>${pageData.items.map((p) => `
           <tr>
             ${canExport ? `<td class="selection-cell"><input type="checkbox" ${selected.has(p.id) ? "checked" : ""} onchange="toggleProductSelection(${jsArg(p.id)},this.checked)" /></td>` : ""}
@@ -4379,6 +4467,7 @@ function productTableResultsHtml(list, pageData, canManage = isAdmin(), canExpor
             <td>${html(p.cat2 || "-")}</td>
             <td>${html(p.unit)}</td>
             <td class="num">${money(p.price)}</td>
+            ${canManage ? `<td class="num">${retailText(p.price)}</td><td>${listingButton(p)}</td>` : ""}
             <td><span class="badge ${isProductActive(p) ? "success" : "danger"}">${html(p.status || "在售")}</span></td>
             <td class="product-actions-cell"><div class="row-actions">${productActions(p)}</div></td>
           </tr>
@@ -4400,6 +4489,7 @@ function productTableResultsHtml(list, pageData, canManage = isAdmin(), canExpor
             <strong>${money(p.price)}</strong>
             <span class="badge ${isProductActive(p) ? "success" : "danger"}">${html(p.status || "在售")}</span>
           </div>
+          ${canManage ? `<div class="catalog-mobile">零售价 ${retailText(p.price)} ${listingButton(p)}</div>` : ""}
           <div class="row-actions product-actions-desktop">${productActions(p)}</div>
           <div class="mobile-row-actions product-actions-mobile">
             ${canManage ? `<button type="button" class="mobile-row-primary" onclick="openModal('product',${jsArg(p.id)})">编辑</button>` : `<button type="button" class="mobile-row-primary" onclick="openModal('productImage',${jsArg(p.id)})">查看</button>`}
@@ -5482,6 +5572,8 @@ async function saveProduct(id) {var _field, _cat2New$value, _field2, _field3, _f
     cat1: ((_field5 = field("productCat1")) === null || _field5 === void 0 ? void 0 : _field5.value) || "辅助商品",
     cat2,
     unit: ((_field6 = field("productUnit")) === null || _field6 === void 0 || (_field6 = _field6.value) === null || _field6 === void 0 ? void 0 : _field6.trim()) || "",
+    miniListed: field("miniListed").checked,
+    miniDescription: field("miniDescription").value.trim(),
     price: Number(((_field7 = field("productPrice")) === null || _field7 === void 0 ? void 0 : _field7.value) || 0),
     cost: Number(((_field8 = field("productCost")) === null || _field8 === void 0 ? void 0 : _field8.value) || 0),
     status: ((_field9 = field("productStatus")) === null || _field9 === void 0 ? void 0 : _field9.value) || "在售",
@@ -6624,9 +6716,15 @@ function productModal(id) {
             <div class="field"><label>一级分类 *</label><select id="productCat1" class="select" onchange="refreshProductCat2Options()">${PRODUCT_CATEGORIES.filter((cat) => cat !== "全部").map((cat) => `<option ${p.cat1 === cat ? "selected" : ""}>${html(cat)}</option>`).join("")}</select></div>
             <div class="field"><label>二级分类</label><div id="productCat2Wrap" class="stacked-field">${productCat2Control(p.cat1 || "辅助商品", p.cat2 || "")}</div></div>
             <div class="field"><label>单位 *</label><input id="productUnit" class="input" value="${html(p.unit || "")}" /></div>
-            <div class="field"><label>销售价 *</label><input id="productPrice" class="input" type="number" step="0.01" value="${Number(p.price || 0)}" /></div>
+            <div class="field"><label>销售价 *</label><input id="productPrice" class="input" type="number" step="0.01" value="${Number(p.price || 0)}" oninput="document.getElementById('retailPreview').textContent=retailText(this.value)" /><div class="hint">零售价 <output id="retailPreview">${retailText(p.price || 0)}</output>（上浮 ${catalog.rate(state)}%）</div></div>
             <div class="field"><label>成本价</label><input id="productCost" class="input" type="number" step="0.01" value="${Number(p.cost || 0)}" /></div>
-            <div class="field"><label>状态</label><select id="productStatus" class="select">${["在售", "停用"].map((item) => `<option ${p.status === item ? "selected" : ""}>${item}</option>`).join("")}</select></div>
+            <div class="field"><label>状态</label><select id="productStatus" class="select" onchange="syncCatalogStatus(this.value)">${["在售", "停用"].map((item) => `<option ${p.status === item ? "selected" : ""}>${item}</option>`).join("")}</select></div>
+          </div>
+          <div class="catalog-edit">
+            <label><input type="checkbox" id="miniListed" ${catalog.listed(p) ? "checked" : ""} ${isProductActive(p) ? "" : "disabled"} /> 小程序上架</label>
+            <div class="hint">停用商品会自动下架。第一张图片作为封面。</div>
+            <label for="miniDescription">商品介绍（选填）</label>
+            <textarea class="textarea" id="miniDescription" maxlength="500" rows="3" placeholder="填写给客户看的用途、规格或使用说明">${html(p.miniDescription || "")}</textarea>
           </div>
           <details class="advanced-box">
             <summary>高级设置</summary>
