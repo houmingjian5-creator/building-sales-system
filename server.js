@@ -12,7 +12,12 @@ const leadModule = require("./leads")({
 
 const miniBindings = require("./mini")({
   readDb, writeDb, requireAdmin, readBody, sendJson, sendError, enqueueDbMutation,
-  normalizeCustomerPhone, newId, appendAuditLog, auditActor, loginRateKey
+  normalizeCustomerPhone, newId, appendAuditLog, auditActor, loginRateKey, productImageFiles,
+  dbVersion() {
+    const s = fs.statSync(DB_PATH, { bigint:true });
+    return [s.ino,s.size,s.mtimeNs,s.ctimeNs].join(":");
+  },
+  serveImage(res,file) { return serveProductImage(res,file,"no-store"); }
 });
 
 const ROOT = __dirname;
@@ -4356,6 +4361,17 @@ function serveStatic(req, res) {
   });
 }
 
+function serveProductImage(res, filename, cacheControl) {
+  if (!/^[a-f0-9-]+\.(?:png|jpg|webp)$/i.test(filename)) return sendError(res, 400, "图片路径无效");
+  const filePath = path.join(PRODUCT_IMAGE_DIR, filename);
+  if (!fs.existsSync(filePath)) return sendError(res, 404, "商品图片不存在");
+  const ext = path.extname(filename).toLowerCase();
+  const contentType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+  const buffer = fs.readFileSync(filePath);
+  res.writeHead(200, { "content-type": contentType, "content-length": buffer.length, "cache-control": cacheControl });
+  return res.end(buffer);
+}
+
 async function handleApi(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const method = req.method;
@@ -4805,18 +4821,7 @@ async function handleApi(req, res) {
     const user = requireUser(req, res);
     if (!user) return;
     const filename = decodeURIComponent(url.pathname.slice("/api/product-images/".length));
-    if (!/^[a-f0-9-]+\.(?:png|jpg|webp)$/i.test(filename)) return sendError(res, 400, "图片路径无效");
-    const filePath = path.join(PRODUCT_IMAGE_DIR, filename);
-    if (!filePath.startsWith(PRODUCT_IMAGE_DIR) || !fs.existsSync(filePath)) return sendError(res, 404, "商品图片不存在");
-    const ext = path.extname(filename).toLowerCase();
-    const contentType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
-    const buffer = fs.readFileSync(filePath);
-    res.writeHead(200, {
-      "content-type": contentType,
-      "content-length": buffer.length,
-      "cache-control": "private, max-age=86400",
-    });
-    return res.end(buffer);
+    return serveProductImage(res,filename,"private, max-age=86400");
   }
 
   if (method === "GET" && url.pathname === "/api/products/template") {

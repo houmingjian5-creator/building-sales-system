@@ -8,6 +8,10 @@ const messages = {
 Page({
   data: { name:"", status:"", message:"", busy:false, error:"", suffix:"" },
   onLoad() { this.refresh(); },
+  back() {
+    if (getCurrentPages().length > 1) wx.navigateBack();
+    else wx.reLaunch({url:"/pages/shop/index"});
+  },
   refresh() { this.verify(); },
   changeName(event) { this.setData({ name:event.detail.value.trim() }); },
   bindPhone(event) {
@@ -32,6 +36,7 @@ Page({
             if (res.statusCode !== 200 || !messages[state.status]) {
               return this.setData({ busy:false, error:state.message || "服务暂不可用，请稍后重试。" });
             }
+            getApp().globalData.token = state.token || "";
             this.setData({ busy:false, status:state.status, message:messages[state.status], suffix:state.suffix || "" });
           }
         });

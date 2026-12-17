@@ -17,18 +17,24 @@ const fixture = {
     {id:"e",name:"同号2",phone:"13800000002",ownerId:"1"}],
   orders: ["待确认","已确认","已发货","已完成","已取消","已退货"].map((status,i)=>({
     id:"o"+i, status, no:"ORD"+i, salesUserId:"1", customerId:"c", items:[], amount:20
-  })), products:[]
+  })), products:[
+    {id:"one",name:"测试木板",cat1:"木",cat2:"板材",spec:"15mm",aliases:["测试关键词"],price:10.05,cost:3,stock:10,
+      miniListed:true,imageFiles:["aa.png","bb.jpg"]},
+    {id:"hidden",miniListed:false,imageFile:"cc.png",price:1},
+    {id:"off",status:"停售",miniListed:true,price:1},
+    ...Array.from({length:24},(_,i)=>({id:"f"+i,cat1:"水电",miniListed:true,name:"管件",price:0}))
+  ]
 };
 function request(token, url, method, body, status) {
   return new Promise((resolve, reject) => {
     const req = http.request({ hostname:"127.0.0.1", port:server.address().port, path:"/api/"+url,
-      method, headers:{ authorization:"Bearer "+token, "Content-Type":"application/json" } }, res => {
+      method, headers:{ authorization:"Bearer "+token, "X-Mini-Token":token, "Content-Type":"application/json" } }, res => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", chunk => { text += chunk; });
       res.on("end", () => {
         if (res.statusCode !== status) return reject(new Error(method+" "+url+" "+JSON.stringify(body)+" "+text+" returned " + res.statusCode + ", expected " + status));
-        resolve(JSON.parse(text));
+        resolve(res.headers["content-type"].startsWith("image/") ? text : JSON.parse(text));
       });
     });
     req.on("error",reject);
@@ -68,6 +74,30 @@ async function run() {
   const bind = (code,phoneCode,status=200) => request("","mini/bind","POST",
     {code,phoneCode,name:"示例",phone:"13800000000",customerId:"c",openid:"fake"},status);
   wx.configured = () => false;
+  const shop = (token="",query="",status=200) => request(token,"mini/catalog?"+query,"GET",undefined,status);
+  const list = await shop();
+  assert.strictEqual(list.total,25);
+  assert.strictEqual(list.items.length,24);
+  assert.deepStrictEqual(list.categories,["木","水电"]);
+  assert.strictEqual((await shop("","offset=24")).items.length,1);
+  assert.strictEqual(list.items[1].price,null);
+  assert.strictEqual(list.items[0].images.length,1);
+  assert.strictEqual(list.items[0].price,11.06);
+  const guest = await shop(admin,"id=one&member=true");
+  assert.strictEqual(guest.member,false);
+  assert.strictEqual(guest.item.description,"");
+  assert.strictEqual(guest.item.images.length,2);
+  for (const key of ["cost","stock","aliases","sale","retail"]) assert(!(key in guest.item));
+  await shop("","id=hidden",404);
+  await shop("","id=off",404);
+  const filtered = await shop("","q="+encodeURIComponent("测试关键词 15MM")+"&cat="+encodeURIComponent("木"));
+  assert.deepStrictEqual(filtered.subs,["板材"]);
+  assert.strictEqual(filtered.total,1);
+  const dir = path.join(root,"data/product-images");
+  fs.mkdirSync(dir,{recursive:true});
+  for (const file of ["aa.png","cc.png"]) fs.writeFileSync(path.join(dir,file),"sample");
+  await request("","mini/images/cc.png","GET",undefined,404);
+  assert.strictEqual(await request("","mini/images/aa.png","GET",undefined,200),"sample");
   await bind("a","x",503);
   await review(undefined,403,sales);
   await review({action:"default",ownerId:"2"},403,sales);
@@ -80,6 +110,14 @@ async function run() {
   assert.strictEqual((await bind("a","0")).status,"approved");
   assert.strictEqual((await bind("a","1")).status,"approved");
   assert.strictEqual((await bind("b","0")).status,"pending");
+  assert.strictEqual((await bind("b")).token,undefined);
+  const verified = (await bind("a")).token;
+  assert(verified);
+  assert.strictEqual((await shop(verified,"id=one")).item.price,10.05);
+  assert.strictEqual((await shop("fake")).member,false);
+  await request(admin,"catalog/markup","PUT",{rate:20},200);
+  assert.strictEqual((await shop()).items[0].price,12.06);
+  assert.strictEqual((await shop(verified)).items[0].price,10.05);
   assert.strictEqual((await bind("c","1")).status,"pending");
   assert.strictEqual((await bind("d","2")).status,"pending");
   const data = await review();
@@ -102,6 +140,10 @@ async function run() {
   await review({ ...multi,action:"approve",customerId:"d" });
   assert.strictEqual((await bind("d")).status,"approved");
   await review({ ...old,action:"revoke" });
+  assert.strictEqual((await shop(verified)).member,false);
+  await request(admin,"catalog/listing","PUT",{id:"one",listed:false},200);
+  await shop(verified,"id=one",404);
+  await request("","mini/images/aa.png","GET",undefined,404);
   assert.strictEqual((await bind("a")).status,"revoked");
   await review({ ...conflict,action:"reject" });
   assert.strictEqual((await bind("b")).status,"rejected");

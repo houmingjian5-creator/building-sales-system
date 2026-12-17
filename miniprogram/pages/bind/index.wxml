@@ -10,6 +10,7 @@
       <button open-type="getPhoneNumber" bindgetphonenumber="bindPhone" disabled="{{busy || !name}}">授权手机号并申请绑定</button>
     </block>
     <view class="error" wx:if="{{error}}">{{error}}</view>
-    <button class="refresh" bindtap="refresh" disabled="{{busy}}" loading="{{busy}}">刷新绑定状态</button>
+    <button wx:if="{{status === 'approved'}}" bindtap="back">返回查看客户价</button>
+    <button class="refresh" wx:else bindtap="refresh" disabled="{{busy}}" loading="{{busy}}">刷新绑定状态</button>
   </view>
 </view>

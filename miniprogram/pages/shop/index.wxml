@@ -1,0 +1,44 @@
+<view class="top">
+  <view class="search">
+    <view class="lens"></view>
+    <input value="{{q}}" maxlength="60" placeholder="搜索商品、规格、品牌或编码" confirm-type="search" bindinput="search" bindconfirm="reload"/>
+    <view wx:if="{{q}}" class="clear" bindtap="clear">清空</view>
+  </view>
+  <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="cats">
+    <view class="cat {{!cat ? 'active' : ''}}" data-value="" bindtap="category">全部</view>
+    <view wx:for="{{categories}}" wx:key="*this" class="cat {{cat === item ? 'active' : ''}}" data-value="{{item}}" bindtap="category">{{item}}</view>
+  </scroll-view>
+</view>
+<view class="wrap">
+  <scroll-view wx:if="{{cat && (subs.length || sub)}}" scroll-x class="subs">
+    <view class="sub {{!sub ? 'chosen' : ''}}" data-value="" bindtap="subcategory">不限</view>
+    <view wx:for="{{subs}}" wx:key="*this" class="sub {{sub === item ? 'chosen' : ''}}" data-value="{{item}}" bindtap="subcategory">{{item}}</view>
+  </scroll-view>
+  <view class="banner" bindtap="login">
+    <view><view class="headline">{{member ? '已显示客户价' : '当前为零售价'}}</view>
+      <view class="caption">{{member ? '已绑定门店客户档案' : '登录并完成绑定后查看客户价'}}</view>
+    </view>
+    <view class="login">{{member ? '绑定信息' : '微信登录'}}　›</view>
+  </view>
+  <view class="heading"><text>{{q ? '搜索结果' : sub || cat || '全部建材'}}</text><text class="count">共 {{total}} 款</text></view>
+  <view class="list">
+    <view class="row" wx:for="{{items}}" wx:key="id" bindtap="detail" data-id="{{item.id}}" hover-class="pressed">
+      <image class="thumb" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFit" lazy-load binderror="broken" data-index="{{index}}"/>
+      <view wx:else class="thumb placeholder"><view class="stack"></view>{{item.label}}</view>
+      <view class="body">
+        <view class="name">{{item.name}}</view>
+        <view class="spec">{{item.spec || item.sub || item.cat}}</view>
+        <view class="bottom"><view class="price">{{item.amount ? '¥' + item.amount : '询价'}}<text class="unit" wx:if="{{item.amount}}"> / {{item.unit}}</text></view>
+          <text class="arrow">›</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="state" wx:if="{{error}}">{{error}}<view class="retry" bindtap="retry">重新加载</view></view>
+  <view class="state" wx:elif="{{busy}}">正在加载商品…</view>
+  <view class="state" wx:elif="{{!items.length}}">
+    {{q || cat ? '没有找到符合条件的商品' : '门店正在整理商品，稍后再来看看吧'}}
+    <view wx:if="{{q || cat}}" class="retry" bindtap="clear">查看全部商品</view>
+  </view>
+  <view class="state" wx:elif="{{items.length >= total}}">已展示全部商品</view>
+</view>

@@ -106,11 +106,13 @@ module.exports = function createBindings(deps) {
           })) };
       }).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)) };
   }
+  const store = require("./store")(deps,linked);
   const limits = new Map();
   async function handle(req,res,url) {
     const admin = url.pathname === "/api/mini/reviews";
-    if (!admin && url.pathname !== "/api/mini/bind") return sendError(res,404,"接口不存在");
     res.setHeader("cache-control","no-store");
+    if (url.pathname === "/api/mini/catalog" || url.pathname.startsWith("/api/mini/images/")) return store.handle(req,res,url);
+    if (!admin && url.pathname !== "/api/mini/bind") return sendError(res,404,"接口不存在");
     if (admin) {
       const user = requireAdmin(req,res);
       if (!user) return;
@@ -138,13 +140,13 @@ module.exports = function createBindings(deps) {
       identity = await wx.identity(body.code);
       if (body.phoneCode === undefined) {
         const db = readDb();
-        return sendJson(res,200,status(db,rows(db).find(b => b.key === identity)));
+        return sendJson(res,200,store.login(identity,status(db,rows(db).find(b => b.key === identity))));
       }
       if (!codeValid(body.phoneCode) || !name || name.length > 60) return sendError(res,400,"请填写称呼并授权手机号");
       phone = await wx.phone(body.phoneCode);
     } catch (error) { return sendError(res,400,"微信验证失败，请重新登录并授权手机号"); }
     const result = await enqueueDbMutation(() => apply(readDb(),identity,phone,name));
-    return sendJson(res,200,result);
+    return sendJson(res,200,store.login(identity,result));
   }
   return { handle, invalidate, assigned, linked };
 };

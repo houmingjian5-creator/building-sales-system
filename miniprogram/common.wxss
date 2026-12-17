@@ -1,0 +1,9 @@
+page{background:#f3f6f5;color:#153830;font-size:28rpx}
+.wrap{padding:24rpx 26rpx 68rpx}
+.placeholder{background:linear-gradient(145deg,#eaf5f1,#d5e9e3);color:#316e60;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:23rpx}
+.stack{width:48rpx;height:32rpx;transform:skewY(-24deg);background:#4a9484;box-shadow:8rpx 8rpx 0 #96c6b8,16rpx 16rpx 0 #fff;border-radius:4rpx;margin:0 16rpx 34rpx 0}
+.price{font-size:36rpx;font-weight:bold;color:#ba4c22}
+.unit{font-size:24rpx;color:#637771;font-weight:normal}
+.heading{font-size:32rpx;display:flex;justify-content:space-between;align-items:center;font-weight:bold;margin:30rpx 0 20rpx}
+.state{text-align:center;padding:56rpx 0;color:#6b7f79;font-size:26rpx}
+.retry{color:#006b60;padding:24rpx;font-weight:bold}

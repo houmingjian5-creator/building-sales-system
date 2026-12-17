@@ -1,0 +1,12 @@
+@import "../../common.wxss";
+.gallery,.gallery image{background:white;width:100%;height:620rpx;border-radius:26rpx}
+.hero{height:240rpx;border-radius:26rpx;font-size:28rpx}
+.panel{margin-top:22rpx;background:white;padding:32rpx;border-radius:26rpx;word-break:break-all}
+.price{font-size:48rpx}
+.tag{font-size:23rpx;background:#fff0e7;margin-left:20rpx;border-radius:8rpx;padding:6rpx 12rpx;vertical-align:middle}
+.title{font-size:38rpx;line-height:1.45;font-weight:bold;margin-top:16rpx}
+.link{margin-top:28rpx;color:#006b60;background:#e4f5ee;border-radius:16rpx;padding:22rpx;font-size:26rpx}
+.heading{margin:0 0 20rpx}
+.field{display:flex;padding:14rpx 0}
+.field text:first-child{color:#61756e;width:128rpx;flex:none}
+.description{line-height:1.8;white-space:pre-wrap}

@@ -1,0 +1,26 @@
+<view wx:if="{{item}}" class="wrap">
+  <swiper wx:if="{{item.images.length}}" class="gallery" indicator-dots="{{item.images.length > 1}}" indicator-active-color="#006b60">
+    <swiper-item wx:for="{{item.images}}" wx:for-item="url" wx:key="*this">
+      <image mode="aspectFit" src="{{url}}" data-url="{{url}}" bindtap="preview" binderror="broken"/>
+    </swiper-item>
+  </swiper>
+  <view wx:else class="placeholder hero"><view class="stack"></view>{{item.sub || item.cat}}</view>
+  <view class="panel">
+    <view class="price">{{item.amount ? '¥' + item.amount : '询价'}}<text class="unit" wx:if="{{item.amount}}"> / {{item.unit}}</text>
+      <text class="tag">{{member ? '客户价' : '零售价'}}</text>
+    </view>
+    <view class="title">{{item.name}}</view>
+    <view wx:if="{{!member}}" class="link" bindtap="login">登录并完成绑定后查看客户价　›</view>
+  </view>
+  <view class="panel">
+    <view class="heading">商品参数</view>
+    <view class="field" wx:if="{{item.spec}}"><text>规格</text>{{item.spec}}</view>
+    <view class="field"><text>单位</text>{{item.unit}}</view>
+    <view class="field" wx:if="{{item.brand && item.brand !== item.cat}}"><text>品牌</text>{{item.brand}}</view>
+    <view class="field"><text>分类</text>{{item.cat}}{{item.sub ? ' / ' + item.sub : ''}}</view>
+    <view class="field" wx:if="{{item.code}}"><text>编码</text><text user-select>{{item.code}}</text></view>
+  </view>
+  <view class="panel" wx:if="{{item.description}}"><view class="heading">商品介绍</view><text class="description">{{item.description}}</text></view>
+</view>
+<view class="state" wx:elif="{{error}}">{{error}}<view class="retry" bindtap="reload">重新加载</view></view>
+<view class="state" wx:else>正在加载商品…</view>
