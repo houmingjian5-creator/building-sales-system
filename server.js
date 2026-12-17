@@ -10,6 +10,11 @@ const leadModule = require("./leads")({
   preserveCustomerOrderSnapshots, effectiveOrderAmount, requireUser, readBody, sendJson, sendError, enqueueDbMutation, appendAuditLog,
 });
 
+const miniBindings = require("./mini")({
+  readDb, writeDb, requireAdmin, readBody, sendJson, sendError, enqueueDbMutation,
+  normalizeCustomerPhone, newId, appendAuditLog, auditActor, loginRateKey
+});
+
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const DATA_DIR = path.join(ROOT, "data");
@@ -102,6 +107,7 @@ function atomicWriteJson(filePath, data, previousPath) {
 }
 
 function writeDb(db) {
+  miniBindings.invalidate(db);
   atomicWriteJson(DB_PATH, db, DB_PREVIOUS_PATH);
 }
 
@@ -4353,6 +4359,7 @@ function serveStatic(req, res) {
 async function handleApi(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const method = req.method;
+  if (url.pathname.startsWith("/api/mini/")) return miniBindings.handle(req,res,url);
   if (await leadModule.handle(req, res, url)) return;
 
   if (method === "GET" && url.pathname === "/api/health") {
@@ -5242,6 +5249,15 @@ async function handleApi(req, res) {
     }
     if (method === "PUT" || method === "PATCH") {
       const payload = await readBody(req);
+      if (user.role === "销售人员") {
+        if (order.status === "已完成") return sendError(res, 403, "已完成订单只读，请联系管理员");
+        if (payload.status !== undefined) {
+          const allowed = ["待确认", "已确认"];
+          if (!allowed.includes(order.status) || !allowed.includes(payload.status)) {
+            return sendError(res, 403, "销售只能在待确认和已确认之间切换");
+          }
+        }
+      }
       if (payload.customerId !== undefined || payload.salesUserId !== undefined) {
         const nextCustomerId = payload.customerId !== undefined ? payload.customerId : order.customerId;
         const nextSalesUserId = user.role === "销售人员"
@@ -5384,6 +5400,8 @@ async function handleApi(req, res) {
 function isSerializedMutation(req) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return false;
   const pathname = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
+  // Verify WeChat codes outside the write queue. The binding itself is serialized.
+  if (pathname === "/api/mini/bind") return false;
   if (pathname.startsWith("/api/leads/")) return false;
   if (pathname.startsWith("/api/assistant/")) return false;
   if (pathname.startsWith("/api/ai/")) return false;

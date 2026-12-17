@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="brand">材达家建材</view>
+  <view class="panel">
+    <view class="title">{{status === 'approved' ? '绑定成功' : status === 'pending' ? '等待审核' : '绑定客户档案'}}</view>
+    <view>{{message}}</view>
+    <view wx:if="{{suffix}}">验证手机尾号　{{suffix}}</view>
+    <block wx:if="{{status === 'none' || status === 'revoked' || status === 'rejected'}}">
+      <input placeholder="请输入您的称呼或单位名称" maxlength="60" bindinput="changeName" />
+      <view class="note">手机号仅用于匹配客户档案与身份核验。新客户由门店审核。</view>
+      <button open-type="getPhoneNumber" bindgetphonenumber="bindPhone" disabled="{{busy || !name}}">授权手机号并申请绑定</button>
+    </block>
+    <view class="error" wx:if="{{error}}">{{error}}</view>
+    <button class="refresh" bindtap="refresh" disabled="{{busy}}" loading="{{busy}}">刷新绑定状态</button>
+  </view>
+</view>

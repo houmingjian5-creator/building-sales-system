@@ -216,7 +216,7 @@ const app = document.getElementById("app");
 
 const money = (value) => `¥${Number(value || 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
 const byId = (list, id) => list.find((item) => item.id === id);
-const icon = (name) => ({ dashboard: "概", analytics: "析", customers: "客", products: "品", create: "开", orders: "单", returns: "退", users: "员", costs: "本", audit: "记" })[name] || "•";
+const icon = (name) => ({ dashboard: "概", analytics: "析", customers: "客", reviews:"审", products: "品", create: "开", orders: "单", returns: "退", users: "员", costs: "本", audit: "记" })[name] || "•";
 const isAdmin = () => state.user && ["超级管理员", "管理员"].includes(state.user.role);
 
 function cartStorageKey(type = state.orderType) {var _state$user;
@@ -570,6 +570,7 @@ function render() {
           ${navButton("dashboard", "销售概览")}
           ${navButton("analytics", "数据分析")}
           ${navButton("customers", "客户管理")}
+          ${isAdmin() ? navButton("reviews", "客户审核") : ""}
           ${state.leadsCapability && state.leadsCapability.enabled ? navButton("leads", "外呼管理") : ""}
           ${navButton("products", "产品管理")}
           ${navButton("create", "销售开单")}
@@ -627,6 +628,7 @@ async function boot() {
 }
 
 async function logout() {
+  clearReviews();
   if (typeof resetLeads === "function") resetLeads();
   persistCart(state.orderType, true);
   try {
@@ -701,7 +703,7 @@ function mobilePrimaryRouteButton(route, label) {
 }
 
 function renderMobileNavigation() {
-  const moreActive = ["analytics", "products", "returns", "users", "costs", "audit"].includes(state.route) || state.mobileMoreOpen;
+  const moreActive = ["analytics", "products", "returns", "users", "costs", "audit", "reviews"].includes(state.route) || state.mobileMoreOpen;
   return `
     <nav class="mobile-bottom-nav" aria-label="手机端主导航">
       ${mobilePrimaryRouteButton("dashboard", "概览")}
@@ -728,6 +730,7 @@ function renderMobileMoreSheet() {var _state$user2, _state$user3;
         <div class="mobile-more-grid">
           <button type="button" class="mobile-assistant-entry" onclick="openXiaocai()"><span class="nav-icon"><img src="./assets/xiaocai.png" alt="" /></span><span>小材 AI 助手</span></button>
           ${mobileMoreRouteButton("analytics", "数据分析")}
+          ${isAdmin() ? mobileMoreRouteButton("reviews", "客户审核") : ""}
           ${mobileMoreRouteButton("products", "产品管理")}
           ${state.leadsCapability && state.leadsCapability.enabled ? mobileMoreRouteButton("leads", "外呼管理") : ""}
           ${mobileMoreRouteButton("returns", "退货开单")}
@@ -877,16 +880,19 @@ function desktopCartButton() {
 }
 
 function titleForRoute() {
+  if (state.route === "reviews") return "客户审核";
   if (state.route === "leads") return "外呼管理";
   return { dashboard: "销售概览", analytics: "数据分析", customers: "客户管理", products: "产品管理", create: "销售开单", orders: "订单管理", returns: "退货单", users: "人员管理", costs: "成本控制", audit: "操作日志" }[state.route];
 }
 
 function subtitleForRoute() {
+  if (state.route === "reviews") return "微信绑定与销售分配";
   if (state.route === "leads") return "公海领取、私海跟进与客户资源关联";
   return { dashboard: "查看本月与今日销售、客户和订单数据", analytics: "查看业绩趋势、客户增长与复购情况", customers: "管理客户信息和成交记录", products: "管理建材商品信息与价格", create: "选择客户和商品生成销售单", orders: "管理订单状态、打印和导出", returns: "从销售流程中创建退货单", users: "添加登录人员，维护手机号、密码和角色定位", costs: "核算订单材料成本、运输成本与实际盈利", audit: "查询关键业务操作与错误请求编号" }[state.route];
 }
 
 function renderPage() {
+  if (state.route === "reviews") return state.routeLoadError ? html(state.routeLoadError) : renderReviews();
   if (state.route === "leads") return renderLeads();
   if (state.route === "dashboard") return renderDashboardRemote();
   if (state.route === "analytics") return renderAnalytics();
@@ -1883,13 +1889,6 @@ function applyAiDraft(extra = false) {
 function statusBadge(status) {
   const kind = status === "已完成" ? "success" : status === "待确认" ? "warning" : status === "已取消" || status === "已退货" ? "danger" : "info";
   return `<span class="badge ${kind}">${status}</span>`;
-}
-
-function cycleStatus(orderId) {
-  const order = byId(orders, orderId);
-  const flow = ["待确认", "已确认", "已发货", "已完成"];
-  order.status = flow[(flow.indexOf(order.status) + 1) % flow.length] || "待确认";
-  showToast("状态更新成功");
 }
 
 function renderUsers() {
@@ -3610,6 +3609,7 @@ async function loadBootstrap() {var _state$user9, _activeSalesUsers$2;
   customers = [];
   products = [];
   orders = [];
+  if (typeof clearReviews === "function") clearReviews();
   state.listing = "";
   state.retailMarkup = catalog.rate(data);
   state.productCategories = data.categories || {};
@@ -3803,6 +3803,7 @@ async function loadOrders() {
 
 async function loadRouteData(route, force = false) {
   try {
+    if (route === "reviews") { state.routeLoadError = ""; return await fetchReviews(); }
     if (route === "leads") return await loadLeads();
     if (route === "dashboard") return await loadDashboard(force);
     if (route === "analytics") return await loadAnalytics(force);
@@ -4796,6 +4797,7 @@ async function patchOrder(id, payload, successText) {
   const data = await response.json();
   if (!response.ok) {
     alert(data.error || "修改订单失败");
+    if (response.status === 403) await loadOrders();
     render();
     return;
   }
@@ -4933,6 +4935,10 @@ async function loadProductDetail(productId) {
 }
 
 function openModal(type, id) {
+  if (isSalesRole() && ["editOrder", "paymentAmount"].includes(type)) {
+    const target = byId(orders, id);
+    if (!target || target.status === "已完成") return showToast("请刷新订单或联系管理员");
+  }
   cancelMotionClose("modal");
   state.modal = { type, id };
   if (type === "editOrder") {
@@ -6346,7 +6352,7 @@ function openOrderRoute(type = "sale") {
 
 function setRoute(route) {
   if (!["create","returns"].includes(state.route) && ["create","returns"].includes(route)) state.phoneOrigin = state.route;
-  if (["costs", "audit"].includes(route) && !isAdmin()) return;
+  if (["costs", "audit", "reviews"].includes(route) && !isAdmin()) return;
   const previousType = state.orderType;
   persistCart(previousType);
   state.route = route;
@@ -6432,10 +6438,12 @@ function orderMoreMenu(orderId) {
 }
 
 function orderStatusMenu(orderId, selected) {
+  const choices = isSalesRole() ? ["待确认", "已确认"] : ORDER_STATUS_CHOICES;
+  if (isSalesRole() && !choices.includes(selected)) return "";
   return `<details class="order-status-menu order-popover-menu" ontoggle="syncOrderPopoverLayer(this)">
     <summary class="icon-btn order-tool-button" title="修改订单状态" aria-label="修改订单状态">${svgIcon("down")}</summary>
     <div class="order-status-dropdown">
-      ${ORDER_STATUS_CHOICES.map((value) => `
+      ${choices.map((value) => `
         <button type="button" class="order-status-option ${orderStatusTone(value)} ${value === selected ? "selected" : ""}" onclick="updateOrderStatus(${jsArg(orderId)},${jsArg(value)})">
           <span class="status-dot"></span><span>${html(value)}</span>${value === selected ? `<b>✓</b>` : ""}
         </button>`).join("")}
@@ -6564,7 +6572,10 @@ function orderCard(order) {
   currentAdjustedAmount !== null &&
   Math.round(currentAdjustedAmount * 100) !== Math.round(Number(order.amount || 0) * 100);
   const amountActionLabel = isReturn ? "实际退款金额" : "实际收款金额";
-  const amountMarkup =
+  const locked = isSalesRole() && status === "已完成";
+  const amountMarkup = locked ?
+    `<span class="order-amount" title="已完成，只读"><strong>${money(displayedAmount)}</strong>
+      ${hasAdjustedAmount ? `<span class="order-original-amount">${money(order.amount)}</span>` : ""}</span>` :
   `<button
       type="button"
       class="order-amount order-amount-button${hasAdjustedAmount ? " adjusted" : ""}"
@@ -6608,10 +6619,10 @@ function orderCard(order) {
           <div class="order-card-address">地址：${html(address)}</div>
           <div class="order-actions order-icon-toolbar">
             ${orderActionButton("查看订单", "view", "view", order.id)}
-            ${orderActionButton("编辑订单", "edit", "edit", order.id)}
+            ${locked ? "" : orderActionButton("编辑订单", "edit", "edit", order.id)}
             <span class="order-tool-divider"></span>
             ${orderStatusMenu(order.id, status)}
-            ${orderPaymentMenu(order.id, payStatus)}
+            ${locked ? "" : orderPaymentMenu(order.id, payStatus)}
             ${orderMoreMenu(order.id)}
           </div>
         </div>

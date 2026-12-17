@@ -11,7 +11,7 @@ function copy(source, target) {
   } else fs.copyFileSync(source, target);
 }
 try {
-  ["server.js", "public", "tests", "leads"].forEach(name => copy(path.join(root, name), path.join(temp, name)));
+  ["server.js", "public", "tests", "leads", "mini"].forEach(name => copy(path.join(root, name), path.join(temp, name)));
   fs.mkdirSync(path.join(temp, "data"));
   // Existing AI catalog tests depend on the working product catalog. The source
   // is copied byte-for-byte; no customer or order values are printed by this runner.
