@@ -11,7 +11,9 @@ function phoneFailure(detail) {
   const suffix = number === undefined ? "" : "（微信错误码 " + number + "）";
   // Only show known reasons and numeric errors. Never log the phone callback payload.
   let reason = "微信未返回手机号授权码，请稍后重试";
-  if (/privacy|隐私/i.test(msg)) reason = "隐私授权未完成，请查看隐私指引后重试";
+  if (String(number) === "112" || /scope is not declared in the privacy agreement/i.test(msg)) {
+    reason = "门店需先在微信隐私指引中声明获取手机号，暂时无法绑定，可返回浏览商品";
+  } else if (/privacy|隐私/i.test(msg)) reason = "隐私授权未完成，请查看隐私指引后重试";
   else if (/user (deny|cancel|refuse)|用户拒绝|用户取消/i.test(msg)) reason = "本次手机号授权已取消，可重新授权或返回浏览";
   else if (/no permission|not authorized|无权限|未开通/i.test(msg)) reason = "微信未开放本次调用，请门店检查手机号验证权限";
   else if (/quota|balance|limit exceeded|额度|余额|欠费/i.test(msg)) reason = "请门店检查手机号验证额度和调用限制";

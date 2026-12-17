@@ -35,6 +35,10 @@ shop.onHide();
 require("../miniprogram/pages/bind/index");
 page.onLoad();
 const binding = page;
+for (const detail of [{errno:112},{errMsg:"getPhoneNumber:fail api scope is not declared in the privacy agreement"}]) {
+  binding.bindPhone({detail});
+  assert(binding.data.error.includes("声明获取手机号") && !binding.data.error.includes("重试"));
+}
 for (const [msg,reason] of [["user deny","已取消"],["privacy","隐私"],["jsapi has no permission","权限"],["quota","额度"],["network","网络"],["unknown","授权码"]]) {
   binding.bindPhone({detail:{errMsg:"getPhoneNumber:fail "+msg,errno:102,encryptedData:"sensitive"}});
   assert(binding.data.error.includes(reason) && binding.data.error.includes("102"));
