@@ -1,5 +1,12 @@
 "use strict";
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+for (const route of require("../miniprogram/app.json").pages) {
+  const file = path.join(__dirname, "../miniprogram", route);
+  for (const ext of [".js",".wxml",".wxss",".json"]) assert(fs.existsSync(file+ext),route+ext);
+  JSON.parse(fs.readFileSync(file+".json","utf8"));
+}
 const requests = [];
 const app = { globalData:{apiBase:"https://example.invalid"} };
 global.getApp = () => app;
